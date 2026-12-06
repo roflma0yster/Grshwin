@@ -134,14 +134,14 @@ export function wrapLoop(position: number, span: number, loop: boolean): number 
 // ---- precomputed note list for drawing -------------------------------------------------------
 
 /** A note ready to draw: pitch already converted, sorted by onset. */
-export type RollNote = { midi: number; start: number; duration: number; staff: number; fingering?: number };
+export type RollNote = { midi: number; pitch?: string; start: number; duration: number; staff: number; fingering?: number };
 
 export function toRollNotes(notes: readonly PlayNote[]): RollNote[] {
   const out: RollNote[] = [];
   for (const n of notes) {
     const midi = pitchToMidi(n.pitch);
     if (midi === null || !Number.isFinite(n.start) || !(n.duration > 0)) continue;
-    out.push(n.fingering === undefined ? { midi, start: n.start, duration: n.duration, staff: n.staff } : { midi, start: n.start, duration: n.duration, staff: n.staff, fingering: n.fingering });
+    out.push({ midi, pitch: n.pitch, start: n.start, duration: n.duration, staff: n.staff, ...(n.fingering === undefined ? {} : { fingering: n.fingering }) });
   }
   return out.sort((a, b) => a.start - b.start);
 }

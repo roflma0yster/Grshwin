@@ -95,7 +95,7 @@ function hexagon(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: numbe
 }
 
 /** One gem: right hand = rounded square, left hand = hexagon. `glow` is off for backing notes and reduced motion. */
-function drawGem(ctx: CanvasRenderingContext2D, staff: number, cx: number, cy: number, w: number, alpha: number, glow: boolean, scale: number, fingering?: number) {
+function drawGem(ctx: CanvasRenderingContext2D, staff: number, cx: number, cy: number, w: number, alpha: number, glow: boolean, scale: number, pitch: string, fingering?: number) {
   const colour = colourOf(staff), h = w * 0.8;
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -115,9 +115,20 @@ function drawGem(ctx: CanvasRenderingContext2D, staff: number, cx: number, cy: n
   const gloss = ctx.createLinearGradient(0, cy - h / 2, 0, cy);
   gloss.addColorStop(0, "rgba(255,255,255,.55)"); gloss.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = gloss; ctx.beginPath(); ctx.ellipse(cx - w * 0.04, cy - h * 0.2, w * 0.32, h * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  // Keep the score's pitch spelling (including accidental and octave), centred inside the gem.
+  const label = pitch.replaceAll("#", "♯").replaceAll("b", "♭");
+  ctx.fillStyle = mix(colour, 0.88, "black");
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const fontSize = Math.min(16, h * 0.62);
+  ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+  const available = w * (isRightHand(staff) ? 0.8 : 0.68);
+  const measured = ctx.measureText(label).width;
+  if (measured > available) ctx.font = `700 ${fontSize * available / measured}px system-ui, sans-serif`;
+  ctx.fillText(label, cx, cy + h * 0.05);
   if (fingering && w >= 20) {
-    ctx.fillStyle = "rgba(10,6,4,.85)"; ctx.font = `700 ${Math.round(w * 0.42)}px system-ui, sans-serif`;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(fingering), cx, cy + h * 0.05);
+    // Fingering stays separate from the pitch name, rather than replacing it.
+    ctx.fillStyle = mix(colour, 0.7, "white"); ctx.font = `700 ${Math.min(12, w * 0.3)}px system-ui, sans-serif`;
+    ctx.textBaseline = "bottom"; ctx.fillText(String(fingering), cx, cy - h / 2 - 2);
   }
   ctx.restore();
 }
@@ -188,7 +199,9 @@ export function drawRoll(ctx: CanvasRenderingContext2D, m: RollModel, f: RollFra
   const first = windowStart(m.notes, pos, m.maxDuration);
   const lastIndex = (() => { let i = first; while (i < m.notes.length && (m.notes[i]?.start ?? 0) <= pos + look + 0.5) i++; return i; })();
   for (let i = first; i < lastIndex; i++) {
-    const n = m.notes[i]!, key = m.keyByMidi.get(n.midi), tb = tailBeats(n.duration);
+    const n = m.notes[i];
+    if (!n) continue;
+    const key = m.keyByMidi.get(n.midi), tb = tailBeats(n.duration);
     if (!key || !tb) continue;
     const x = laneX(key), colour = colourOf(n.staff), own = mine(n.staff);
     const baseW = laneW(key) * 0.2 * (own ? 1 : 0.7);
@@ -217,21 +230,24 @@ export function drawRoll(ctx: CanvasRenderingContext2D, m: RollModel, f: RollFra
 
   // gems on their way down, and the flash as each one reaches the line
   for (let i = first; i < lastIndex; i++) {
-    const n = m.notes[i]!, key = m.keyByMidi.get(n.midi);
+    const n = m.notes[i];
+    if (!n) continue;
+    const key = m.keyByMidi.get(n.midi);
     if (!key) continue;
     const x = laneX(key), own = mine(n.staff), lane = laneW(key);
+    const pitch = n.pitch ?? `${["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][n.midi % 12] ?? ""}${Math.floor(n.midi / 12) - 1}`;
     if (n.start >= pos) {
       const ny = beatToY(n.start, pos, look), y = yOf(n.start);
       if (y < -30) continue;
       const scale = gemScale(ny);
-      drawGem(ctx, n.staff, x, y, lane * scale * (own ? 1 : 0.68), (own ? 1 : 0.4) * gemAlpha(ny), own && glowOn, scale, own ? n.fingering : undefined);
+      drawGem(ctx, n.staff, x, y, lane * scale * (own ? 1 : 0.68), (own ? 1 : 0.4) * gemAlpha(ny), own && glowOn, scale, pitch, own ? n.fingering : undefined);
     } else if (glowOn) {
       const p = (pos - n.start) / FLASH_BEATS;
       if (p < 0 || p >= 1) continue;
       const a = (1 - p) * (own ? 1 : 0.35), radius = lane * (0.7 + 1.8 * p);
       const halo = ctx.createRadialGradient(x, L.strikeY, 2, x, L.strikeY, radius); halo.addColorStop(0, colourOf(n.staff)); halo.addColorStop(1, "rgba(0,0,0,0)");
       ctx.save(); ctx.globalAlpha = a * 0.85; ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, L.strikeY, radius, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      drawGem(ctx, n.staff, x, L.strikeY, lane * (1 + 0.3 * p) * (own ? 1 : 0.68), a, false, 1);
+      drawGem(ctx, n.staff, x, L.strikeY, lane * (1 + 0.3 * p) * (own ? 1 : 0.68), a, false, 1, pitch);
     }
   }
 
