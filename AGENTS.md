@@ -42,3 +42,4 @@
 - Findings in an audio comparison carry a category: "mistake", "style" or "uncertain" (`src/lib/finding-categories.ts`, named thresholds, no React). A recording is not the truth, so stylistic differences are never presented as mistakes, and when in doubt the category is "uncertain", never "mistake". Dynamics findings are never mistakes. Coaching advice comes only from mistakes; with none, say so and offer at most one optional suggestion.
 - Boundary comparisons on times and ratios allow for floating-point noise (a small epsilon), and test fixtures pick notes by integer beat number, never by comparing floating-point times as strings.
 
+- Coaching comments on the waveforms are derived from the saved findings by `src/lib/comment-timeline.ts` and drawn by `CommentTimeline`; they add no data and are never stored separately. Marker times are offsets from the analysed start, so add the recording's `start` to place them.

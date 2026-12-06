@@ -8,6 +8,9 @@ import type { Tables } from "@/integrations/supabase/types";
 import type { StoredComparison, Finding } from "@/lib/comparison-feedback";
 import type { DetectedNote } from "@/lib/performance-scoring";
 import { ComparisonFeedback } from "@/components/ComparisonFeedback";
+import { CommentTimeline } from "@/components/CommentTimeline";
+import { timelineMarkers } from "@/lib/comment-timeline";
+import type { FindingCategory } from "@/lib/finding-categories";
 
 type Recording = { file: File; url: string; samples: Float32Array; sampleRate: number; duration: number; start: number; end: number };
 type Saved = Tables<"audio_comparisons">;
@@ -30,6 +33,8 @@ export function AudioComparison() {
   const baselineAudio = useRef<HTMLAudioElement | null>(null), performanceAudio = useRef<HTMLAudioElement | null>(null);
   const cancellation = useRef<AbortController | null>(null);
   const seeking = useRef(false), preview = useRef(0);
+  const [times, setTimes] = useState({ baseline: 0, performance: 0 });
+  const [shown, setShown] = useState<Record<FindingCategory, boolean>>({ mistake: true, style: true, uncertain: true });
   useEffect(() => () => { generation.current++; cancellation.current?.abort(); urls.current.forEach((url) => URL.revokeObjectURL(url)); }, []);
   const history = useQuery({ queryKey: ["audio-comparisons"], queryFn: async () => {
     const { data, error } = await supabase.from("audio_comparisons").select("*").order("created_at", { ascending: false }).limit(20);
@@ -131,6 +136,16 @@ export function AudioComparison() {
     baselineAudio.current?.pause(); performanceAudio.current?.pause();
     void clip(baselineAudio.current, (baseline?.start ?? 0) + f.baselineTime).then(() => clip(performanceAudio.current, (performance?.start ?? 0) + f.performanceTime));
   }
+  /** Plays one recording from a marker's moment, stopping any finding preview and the other recording. */
+  function seekTo(kind: "baseline" | "performance", time: number) {
+    const audio = (kind === "baseline" ? baselineAudio : performanceAudio).current;
+    if (!audio) return;
+    preview.current++;
+    baselineAudio.current?.pause(); performanceAudio.current?.pause();
+    seeking.current = true; audio.currentTime = time;
+    setTimes((old) => ({ ...old, [kind]: time }));
+    void audio.play().catch(() => { seeking.current = false; });
+  }
   async function remove(row: Saved) {
     if (!window.confirm("Delete this comparison and both recordings?")) return;
     setBusy("Deleting comparison…"); setError("");
@@ -142,13 +157,14 @@ export function AudioComparison() {
   }
   return <section className="mt-6 space-y-6">
     <div><h2 className="font-display text-2xl">Audio comparison</h2><p className="mt-2 text-sm text-muted-foreground">WAV, MP3 or M4A · up to 20 MB and 5 minutes each · same musical passage</p></div>
+    {result && (result.version === 2 || result.version === 3) && <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><legend className="sr-only">Comments shown on the waveforms</legend><span className="text-muted-foreground">Comments on the waveforms:</span>{(result.version === 3 ? [["mistake", "Likely mistakes"], ["style", "Style"], ["uncertain", "Not sure"]] as const : [] as const).map(([key, text]) => <label key={key} className="flex items-center gap-1.5"><input type="checkbox" checked={shown[key]} onChange={(e) => setShown((old) => ({ ...old, [key]: e.target.checked }))} />{text}</label>)}{result.version === 2 && <span className="text-muted-foreground">all findings</span>}</fieldset>}
     <div className="grid gap-6 md:grid-cols-2">{(["baseline", "performance"] as const).map((kind) => {
       const recording = kind === "baseline" ? baseline : performance;
       const update = kind === "baseline" ? setBaseline : setPerformance;
       const audioRef = kind === "baseline" ? baselineAudio : performanceAudio;
       const label = kind === "baseline" ? "Baseline recording" : "My performance";
       return <div key={kind} className="min-w-0 rounded-md border bg-card p-4"><label htmlFor={`audio-${kind}`} className="font-semibold">{label}</label><Input id={`audio-${kind}`} type="file" accept=".wav,.mp3,.m4a" className="mt-3" disabled={!!busy} onChange={(e) => { void choose(e.target.files?.[0], kind); e.target.value = ""; }} />
-        {recording ? <><p className="mt-3 break-words text-sm">{recording.file.name} · {recording.duration.toFixed(1)} s</p><Waveform samples={recording.samples} /><audio ref={audioRef} aria-label={`${label} playback`} className="w-full" src={recording.url} controls preload="metadata" onPlay={() => { const other = kind === "baseline" ? performanceAudio : baselineAudio; other.current?.pause(); if (seeking.current) { seeking.current = false; return; } if (audioRef.current) audioRef.current.currentTime = recording.start; }} onTimeUpdate={() => { if (audioRef.current && audioRef.current.currentTime >= recording.end) audioRef.current.pause(); }} />
+        {recording ? <><p className="mt-3 break-words text-sm">{recording.file.name} · {recording.duration.toFixed(1)} s</p>{result ? <CommentTimeline label={label} duration={recording.duration} markers={timelineMarkers(result, kind, recording.start, recording.end)} time={times[kind]} shown={shown} onSeek={(time) => seekTo(kind, time)}><Waveform samples={recording.samples} /></CommentTimeline> : <Waveform samples={recording.samples} />}<audio ref={audioRef} aria-label={`${label} playback`} className="w-full" src={recording.url} controls preload="metadata" onPlay={() => { const other = kind === "baseline" ? performanceAudio : baselineAudio; other.current?.pause(); if (seeking.current) { seeking.current = false; return; } if (audioRef.current) audioRef.current.currentTime = recording.start; }} onTimeUpdate={() => { const audio = audioRef.current; if (!audio) return; setTimes((old) => ({ ...old, [kind]: audio.currentTime })); if (audio.currentTime >= recording.end) audio.pause(); }} onSeeked={() => { const audio = audioRef.current; if (audio) setTimes((old) => ({ ...old, [kind]: audio.currentTime })); }} />
           <div className="mt-4 grid grid-cols-2 gap-3">{(["start", "end"] as const).map((boundary) => <label key={boundary} className="text-xs text-muted-foreground">{boundary === "start" ? "Start" : "End"} (seconds)<Input aria-label={`${label} ${boundary}`} type="number" min={0} max={recording.duration} step={0.1} value={Number(recording[boundary].toFixed(2))} disabled={!!busy} onChange={(e) => { update({ ...recording, [boundary]: Number(e.target.value) }); resetResult(); }} /></label>)}</div>
         </> : <div className="flex h-40 items-center justify-center text-muted-foreground"><AudioLines className="h-10 w-10" aria-hidden /></div>}
       </div>;
