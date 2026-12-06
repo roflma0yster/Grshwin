@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 
 type Props = {
   /** The always-visible row: Play/Stop, tempo, bar counter. Keep it to one or two lines. */
@@ -14,8 +15,8 @@ type Props = {
 
 /**
  * The play-along stage: one pinned box with a compact control bar, the sheet music above and the falling
- * notes below. The two panes are separate grid rows, so the roll can never cover the score; with the roll
- * on, each row is exactly half of the space under the control bar. The page itself does not scroll to follow.
+ * notes below. The panes have a draggable divider and start equally sized, so neither covers the other.
+ * The page itself does not scroll to follow.
  */
 export function ScoreStage({ toolbar, options, sheet, roll }: Props) {
   return (
@@ -27,9 +28,23 @@ export function ScoreStage({ toolbar, options, sheet, roll }: Props) {
         </summary>
         <div className="mt-2 max-h-[40vh] space-y-3 overflow-y-auto pr-1">{options}</div>
       </details>
-      <div className={`grid min-h-0 flex-1 gap-2 ${roll ? "grid-rows-2" : "grid-rows-1"}`}>
-        <div className="min-h-0">{sheet}</div>
-        {roll && <div className="min-h-0">{roll}</div>}
+      <div className="min-h-0 flex-1">
+        {roll ? (
+          <ResizablePanelGroup orientation="vertical" id="practice-panes">
+            <ResizablePanel id="sheet" defaultSize="50%" minSize="20%" className="min-h-0">
+              {sheet}
+            </ResizablePanel>
+            <ResizableHandle
+              withHandle
+              aria-label="Resize score and falling notes"
+              title="Resize score and falling notes"
+              className="my-1 aria-[orientation=horizontal]:h-5 rounded-sm bg-muted hover:bg-accent focus-visible:bg-accent"
+            />
+            <ResizablePanel id="falling-notes" defaultSize="50%" minSize="20%" className="min-h-0">
+              {roll}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        ) : <div className="h-full min-h-0">{sheet}</div>}
       </div>
     </section>
   );
