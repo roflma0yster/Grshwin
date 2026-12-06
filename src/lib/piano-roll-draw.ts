@@ -115,8 +115,8 @@ function drawGem(ctx: CanvasRenderingContext2D, staff: number, cx: number, cy: n
   const gloss = ctx.createLinearGradient(0, cy - h / 2, 0, cy);
   gloss.addColorStop(0, "rgba(255,255,255,.55)"); gloss.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = gloss; ctx.beginPath(); ctx.ellipse(cx - w * 0.04, cy - h * 0.2, w * 0.32, h * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-  // Keep the score's pitch spelling (including accidental and octave), centred inside the gem.
-  const label = pitch.replaceAll("#", "♯").replaceAll("b", "♭");
+  // Keep the score's note letter and accidental, without the octave number.
+  const label = pitch.replace(/-?\d+$/, "");
   ctx.fillStyle = mix(colour, 0.88, "black");
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const fontSize = Math.min(16, h * 0.62);
@@ -268,7 +268,7 @@ export function drawRoll(ctx: CanvasRenderingContext2D, m: RollModel, f: RollFra
     if (staff !== undefined) { g.addColorStop(0, colourOf(staff)); g.addColorStop(1, mix(colourOf(staff), 0.55, "white")); }
     else { g.addColorStop(0, "#f4efe9"); g.addColorStop(1, "#cfc7be"); }
     ctx.fillStyle = g; roundedRect(ctx, x + 1, L.kbTop + 2, L.whiteW - 2, L.kbH - 4, 4); ctx.fill();
-    if (k.midi % 12 === 0 && L.whiteW >= 18) { ctx.fillStyle = "rgba(40,30,25,.6)"; ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillText(`C${k.midi / 12 - 1}`, x + L.whiteW / 2, f.height - 8); }
+    if (k.midi % 12 === 0 && L.whiteW >= 18) { ctx.fillStyle = "rgba(40,30,25,.6)"; ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillText("C", x + L.whiteW / 2, f.height - 8); }
   }
   for (const k of visibleKeys) {
     if (!k.black) continue;
