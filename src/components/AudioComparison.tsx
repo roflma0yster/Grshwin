@@ -158,7 +158,7 @@ export function AudioComparison() {
   return <section className="mt-6 space-y-6">
     <div><h2 className="font-display text-2xl">Audio comparison</h2><p className="mt-2 text-sm text-muted-foreground">WAV, MP3 or M4A · up to 20 MB and 5 minutes each · same musical passage</p></div>
     {result && (result.version === 2 || result.version === 3) && <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><legend className="sr-only">Comments shown on the waveforms</legend><span className="text-muted-foreground">Comments on the waveforms:</span>{(result.version === 3 ? [["mistake", "Likely mistakes"], ["style", "Style"], ["uncertain", "Not sure"]] as const : [] as const).map(([key, text]) => <label key={key} className="flex items-center gap-1.5"><input type="checkbox" checked={shown[key]} onChange={(e) => setShown((old) => ({ ...old, [key]: e.target.checked }))} />{text}</label>)}{result.version === 2 && <span className="text-muted-foreground">all findings</span>}</fieldset>}
-    <div className="grid gap-6 md:grid-cols-2">{(["baseline", "performance"] as const).map((kind) => {
+    <div className="grid gap-6">{(["baseline", "performance"] as const).map((kind) => {
       const recording = kind === "baseline" ? baseline : performance;
       const update = kind === "baseline" ? setBaseline : setPerformance;
       const audioRef = kind === "baseline" ? baselineAudio : performanceAudio;
