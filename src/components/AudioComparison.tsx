@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioLines, Save, FolderOpen, RotateCcw, Trash2, Square } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AudioLines, Save, FolderOpen, RotateCcw, Trash2, Square, Upload, Check } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import type { StoredComparison, Finding } from "@/lib/comparison-feedback";
@@ -163,13 +164,29 @@ export function AudioComparison() {
       const update = kind === "baseline" ? setBaseline : setPerformance;
       const audioRef = kind === "baseline" ? baselineAudio : performanceAudio;
       const label = kind === "baseline" ? "Baseline recording" : "My performance";
-      return <div key={kind} className="min-w-0 rounded-md border bg-card p-4"><label htmlFor={`audio-${kind}`} className="font-semibold">{label}</label><Input id={`audio-${kind}`} type="file" accept=".wav,.mp3,.m4a" className="mt-3" disabled={!!busy} onChange={(e) => { void choose(e.target.files?.[0], kind); e.target.value = ""; }} />
+      const hint = kind === "baseline"
+        ? "The reference you want to match — a recording of the piece played as you want it to sound."
+        : "Your own playing — this is the recording that gets checked against the baseline.";
+      return <div key={kind} className="min-w-0 rounded-md border bg-card p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold", recording ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{kind === "baseline" ? 1 : 2}</span>
+          <label htmlFor={`audio-${kind}`} className="font-semibold">{label}</label>
+          {recording && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="h-3.5 w-3.5" />Ready</span>}
+        </div>
+        <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
+        <Input id={`audio-${kind}`} type="file" accept=".wav,.mp3,.m4a" className="peer sr-only" disabled={!!busy} onChange={(e) => { void choose(e.target.files?.[0], kind); e.target.value = ""; }} />
+        <label htmlFor={`audio-${kind}`} className={cn(buttonVariants({ variant: recording ? "outline" : "default" }), "mt-3 w-full peer-focus-visible:ring-2 peer-focus-visible:ring-ring", !!busy && "pointer-events-none opacity-50")}>
+          <Upload className="h-4 w-4" />{recording ? `Replace ${label.toLowerCase()}` : `Upload ${label.toLowerCase()}`}
+        </label>
         {recording ? <><p className="mt-3 break-words text-sm">{recording.file.name} · {recording.duration.toFixed(1)} s</p>{result ? <CommentTimeline label={label} duration={recording.duration} markers={timelineMarkers(result, kind, recording.start, recording.end)} time={times[kind]} shown={shown} onSeek={(time) => seekTo(kind, time)}><Waveform samples={recording.samples} /></CommentTimeline> : <Waveform samples={recording.samples} />}<audio ref={audioRef} aria-label={`${label} playback`} className="w-full" src={recording.url} controls preload="metadata" onPlay={() => { const other = kind === "baseline" ? performanceAudio : baselineAudio; other.current?.pause(); if (seeking.current) { seeking.current = false; return; } if (audioRef.current) audioRef.current.currentTime = recording.start; }} onTimeUpdate={() => { const audio = audioRef.current; if (!audio) return; setTimes((old) => ({ ...old, [kind]: audio.currentTime })); if (audio.currentTime >= recording.end) audio.pause(); }} onSeeked={() => { const audio = audioRef.current; if (audio) setTimes((old) => ({ ...old, [kind]: audio.currentTime })); }} />
           <div className="mt-4 grid grid-cols-2 gap-3">{(["start", "end"] as const).map((boundary) => <label key={boundary} className="text-xs text-muted-foreground">{boundary === "start" ? "Start" : "End"} (seconds)<Input aria-label={`${label} ${boundary}`} type="number" min={0} max={recording.duration} step={0.1} value={Number(recording[boundary].toFixed(2))} disabled={!!busy} onChange={(e) => { update({ ...recording, [boundary]: Number(e.target.value) }); resetResult(); }} /></label>)}</div>
         </> : <div className="flex h-40 items-center justify-center text-muted-foreground"><AudioLines className="h-10 w-10" aria-hidden /></div>}
       </div>;
     })}</div>
-    <div className="flex flex-wrap items-center gap-3"><Button onClick={compare} disabled={!baseline || !performance || !!busy}><AudioLines className="h-4 w-4" />Compare recordings</Button>{result && <Button variant="outline" disabled={!!busy || saved} onClick={save}><Save className="h-4 w-4" />{saved ? "Saved privately" : "Save comparison"}</Button>}{busy && <p role="status" className="text-sm text-muted-foreground">{busy}</p>}</div>
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3"><Button onClick={compare} disabled={!baseline || !performance || !!busy} className="w-full sm:w-auto"><AudioLines className="h-4 w-4" />Compare baseline vs my performance</Button>{result && <Button variant="outline" disabled={!!busy || saved} onClick={save}><Save className="h-4 w-4" />{saved ? "Saved privately" : "Save comparison"}</Button>}{busy && <p role="status" className="text-sm text-muted-foreground">{busy}</p>}</div>
+      {!baseline && !performance ? <p className="text-sm text-muted-foreground">Upload the baseline and your performance to compare them.</p> : !baseline ? <p className="text-sm text-muted-foreground">Upload the baseline recording to compare.</p> : !performance ? <p className="text-sm text-muted-foreground">Upload your performance to compare.</p> : null}
+    </div>
     {busy && cancellation.current && <Button variant="outline" onClick={() => { cancellation.current?.abort(); cancellation.current = null; generation.current++; setBusy(""); }}><Square className="h-4 w-4" />Cancel analysis</Button>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {result && <ComparisonFeedback result={result} onPlay={playFrom} />}
