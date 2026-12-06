@@ -26,9 +26,10 @@ export type Database = {
           performance_name: string
           performance_path: string
           performance_start: number
-          result: Json
+          result: NonNullable<Json>
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           baseline_end: number
           baseline_name: string
@@ -40,7 +41,7 @@ export type Database = {
           performance_name: string
           performance_path: string
           performance_start: number
-          result: Json
+          result: NonNullable<Json>
           user_id: string
         }
         Update: {
@@ -54,7 +55,7 @@ export type Database = {
           performance_name?: string
           performance_path?: string
           performance_start?: number
-          result?: Json
+          result?: NonNullable<Json>
           user_id?: string
         }
         Relationships: []
@@ -68,6 +69,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           correct?: number
@@ -93,6 +95,7 @@ export type Database = {
           piece_id: string
           skill_id: string
         }
+        ComputedFields: never
         Insert: {
           emphasis: number
           note: string
@@ -138,6 +141,7 @@ export type Database = {
           source_url: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           composer: string
           created_at?: string
@@ -181,6 +185,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           baseline: number
           deviation: number
@@ -207,21 +212,22 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          plan: Json
+          plan: NonNullable<Json>
           user_id: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          plan: Json
+          plan: NonNullable<Json>
           user_id: string
           week_start?: string
         }
         Update: {
           created_at?: string
           id?: string
-          plan?: Json
+          plan?: NonNullable<Json>
           user_id?: string
           week_start?: string
         }
@@ -229,7 +235,7 @@ export type Database = {
       }
       practice_sessions: {
         Row: {
-          completed_items: Json
+          completed_items: NonNullable<Json>
           created_at: string
           day_index: number
           hard_note: string | null
@@ -240,8 +246,9 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          completed_items?: Json
+          completed_items?: NonNullable<Json>
           created_at?: string
           day_index: number
           hard_note?: string | null
@@ -253,7 +260,7 @@ export type Database = {
           user_id: string
         }
         Update: {
-          completed_items?: Json
+          completed_items?: NonNullable<Json>
           created_at?: string
           day_index?: number
           hard_note?: string | null
@@ -287,6 +294,7 @@ export type Database = {
           proficiency: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           daily_minutes?: number | null
@@ -329,6 +337,7 @@ export type Database = {
           target_difficulty: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deviation_after: number
@@ -385,6 +394,7 @@ export type Database = {
           total_notes: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           accuracy?: number | null
           correct_notes?: number | null
@@ -432,6 +442,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           description: string
@@ -454,6 +465,7 @@ export type Database = {
           topic: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed?: boolean
           created_at?: string
@@ -478,6 +490,7 @@ export type Database = {
           user_id: string
           user_piece_id: string
         }
+        ComputedFields: never
         Insert: {
           emphasis: number
           note: string
@@ -521,6 +534,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           composer?: string | null
           created_at?: string
@@ -554,6 +568,7 @@ export type Database = {
           skill_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           evidence_key: string
@@ -588,6 +603,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           level: number
           skill_id: string
