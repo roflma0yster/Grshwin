@@ -2,7 +2,7 @@
 // 4/4, divisions = 2 per quarter note. Right hand is staff 1, left hand staff 2.
 type Pitch = [step: string, octave: number, alter?: number];
 
-const note = (step: string, octave: number, duration: number, type: string, staff: number, o: { chord?: boolean; alter?: number; fingering?: number } = {}) =>
+const note = (step: string, octave: number, duration: number, type: string, staff: number, o: { chord?: boolean; alter?: number | undefined; fingering?: number | undefined } = {}) =>
   `<note>${o.chord ? "<chord/>" : ""}<pitch><step>${step}</step>${o.alter ? `<alter>${o.alter}</alter>` : ""}<octave>${octave}</octave></pitch><duration>${duration}</duration><voice>${staff}</voice><type>${type}</type><staff>${staff}</staff>${o.fingering ? `<notations><technical><fingering>${o.fingering}</fingering></technical></notations>` : ""}</note>`;
 
 const chord = (pitches: Pitch[], duration: number, type: string, staff: number, fingers: number[]) =>

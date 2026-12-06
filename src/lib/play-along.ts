@@ -29,14 +29,14 @@ const num = (value: unknown, fallback: number) => (typeof value === "number" && 
 export function parsePlayAlongSettings(raw: unknown): PlayAlongSettings {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const d = DEFAULT_PLAY_ALONG;
-  const count = Math.round(num(o.countInBars, d.countInBars));
+  const count = Math.round(num(o["countInBars"], d.countInBars));
   return {
-    mode: o.mode === "along" || o.mode === "watch" ? o.mode : d.mode,
-    yourHand: o.yourHand === "right" || o.yourHand === "left" || o.yourHand === "both" ? o.yourHand : d.yourHand,
+    mode: o["mode"] === "along" || o["mode"] === "watch" ? o["mode"] : d.mode,
+    yourHand: o["yourHand"] === "right" || o["yourHand"] === "left" || o["yourHand"] === "both" ? o["yourHand"] : d.yourHand,
     countInBars: count <= 0 ? 0 : count >= 2 ? 2 : 1,
-    lookAhead: clamp(num(o.lookAhead, d.lookAhead), LOOK_AHEAD_RANGE.min, LOOK_AHEAD_RANGE.max),
-    syncMs: Math.round(clamp(num(o.syncMs, d.syncMs), SYNC_RANGE.min, SYNC_RANGE.max)),
-    showRoll: typeof o.showRoll === "boolean" ? o.showRoll : d.showRoll,
+    lookAhead: clamp(num(o["lookAhead"], d.lookAhead), LOOK_AHEAD_RANGE.min, LOOK_AHEAD_RANGE.max),
+    syncMs: Math.round(clamp(num(o["syncMs"], d.syncMs), SYNC_RANGE.min, SYNC_RANGE.max)),
+    showRoll: typeof o["showRoll"] === "boolean" ? o["showRoll"] : d.showRoll,
   };
 }
 

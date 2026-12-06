@@ -13,11 +13,11 @@ export type Marker = {
   /** Seconds from the start of the whole recording (not of the analysed range). */
   time: number;
   /** Seconds from the start of the whole recording, when the finding covers a stretch. */
-  end?: number;
+  end?: number | undefined;
   text: string;
-  reason?: string;
+  reason?: string | undefined;
 };
-export type PlacedMarker = Marker & { fraction: number; endFraction?: number; lane: number };
+export type PlacedMarker = Marker & { fraction: number; endFraction?: number | undefined; lane: number };
 
 /** A marker's comment counts as "current" for this long when it has no end of its own. */
 export const COMMENT_HOLD = 3;

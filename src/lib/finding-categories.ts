@@ -33,8 +33,8 @@ const noteKey = (midi: number, start: number) => `${midi}@${start.toFixed(3)}`;
 
 export type PitchContext = {
   /** The transcribed notes of both recordings. Without them only the octave rule can be decided. */
-  reference?: readonly DetectedNote[];
-  performance?: readonly DetectedNote[];
+  reference?: readonly DetectedNote[] | undefined;
+  performance?: readonly DetectedNote[] | undefined;
   alignment: readonly AlignmentPoint[];
   /** 0-100. */
   confidence: number;
