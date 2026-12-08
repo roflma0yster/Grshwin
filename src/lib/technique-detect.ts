@@ -75,7 +75,7 @@ const bar = (n: { measure: number }) => n.measure + 1;
 export function detectKeys(parsed: ParsedForDetection, notes: readonly N[] = toN(parsed.notes)): KeySection[] {
   const total = Math.max(1, parsed.measureStarts.length - 1);
   const marks = parsed.keys.length ? [...parsed.keys] : [{ measure: 0, fifths: 0 } as KeyMark];
-  if (marks[0]!.measure > 0) marks.unshift({ measure: 0, fifths: marks[0]!.fifths, mode: marks[0]!.mode });
+  if (marks[0]!.measure > 0) marks.unshift({ ...marks[0]!, measure: 0 });
   return marks.map((m, i) => {
     const fromBar = m.measure + 1;
     const toBar = (marks[i + 1]?.measure ?? total);
