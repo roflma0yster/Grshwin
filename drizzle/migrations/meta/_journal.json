@@ -64,6 +64,13 @@
       "when": 1796583686077,
       "tag": "0008_scope_catalog_read_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796694289839,
+      "tag": "0009_technique_practice_skills",
+      "breakpoints": true
     }
   ]
 }

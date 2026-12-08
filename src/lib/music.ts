@@ -27,18 +27,25 @@ export function demoMusicXml(title: string) {
   return `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd"><score-partwise version="3.1"><work><work-title>${safeTitle} (demo excerpt)</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
 }
 
-export type PlayNote = { pitch: string; start: number; duration: number; staff: number; measure: number; part?: number; fingering?: number };
+export type PlayNote = { pitch: string; start: number; duration: number; staff: number; measure: number; part?: number; fingering?: number; tuplet?: boolean };
+
+/** A key signature from the MusicXML, starting at a 0-based measure. */
+export type KeyMark = { measure: number; fifths: number; mode?: "major" | "minor" };
+/** A marking written in the MusicXML, at a 0-based measure. Only what the file contains. */
+export type Marking = { measure: number; staff: number; kind: "staccato" | "slur" | "ornament" | "dynamics" | "pedal" };
 
 /** A chord symbol from a MusicXML harmony element, at a beat from the piece start. */
 export type ChordSymbol = { beat: number; label: string };
 
 /** Times are in quarter-note beats. */
-export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: number[]; chords: ChordSymbol[] } {
+export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: number[]; chords: ChordSymbol[]; keys: KeyMark[]; markings: Marking[] } {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   const notes: PlayNote[] = [];
   const measureStarts: number[] = [];
   const chords: ChordSymbol[] = [];
-  if (doc.querySelector("parsererror")) return { notes, measureStarts, chords };
+  const keys: KeyMark[] = [];
+  const markings: Marking[] = [];
+  if (doc.querySelector("parsererror")) return { notes, measureStarts, chords, keys, markings };
   const parts = Array.from(doc.querySelectorAll("score-partwise > part"));
   const lengths: number[] = [];
   parts.forEach((part) => {
@@ -62,7 +69,7 @@ export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: num
       lengths[mi] = Math.max(lengths[mi] ?? 0, end);
     });
   });
-  if (!lengths.length) return { notes, measureStarts, chords };
+  if (!lengths.length) return { notes, measureStarts, chords, keys, markings };
   measureStarts.push(0);
   lengths.forEach((length) => measureStarts.push((measureStarts.at(-1) ?? 0) + length));
   parts.forEach((part, partIndex) => {
@@ -76,6 +83,17 @@ export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: num
       if (el.tagName === "attributes") {
         const d = el.querySelector("divisions");
         if (d) divisions = Number(d.textContent) || 1;
+        const fifths = el.querySelector("key > fifths")?.textContent;
+        if (partIndex === 0 && fifths != null && fifths.trim() !== "") {
+          const modeText = el.querySelector("key > mode")?.textContent?.trim();
+          const mark: KeyMark = { measure: mi, fifths: Number(fifths) };
+          if (modeText === "major" || modeText === "minor") mark.mode = modeText;
+          if (keys.at(-1)?.fifths !== mark.fifths || keys.at(-1)?.mode !== mark.mode) keys.push(mark);
+        }
+      } else if (el.tagName === "direction") {
+        const staff = Number(el.querySelector("staff")?.textContent ?? 1);
+        if (el.querySelector("direction-type > dynamics, direction-type > wedge")) markings.push({ measure: mi, staff, kind: "dynamics" });
+        if (el.querySelector("direction-type > pedal")) markings.push({ measure: mi, staff, kind: "pedal" });
       } else if (el.tagName === "backup") {
         cursor -= Number(el.querySelector("duration")?.textContent ?? 0) / divisions;
       } else if (el.tagName === "forward") {
@@ -91,7 +109,11 @@ export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: num
           if (label) chords.push({ beat: (measureStarts[mi] ?? 0) + cursor, label });
         }
       } else if (el.tagName === "note") {
-        if (el.querySelector("grace")) continue;
+        const markStaff = Number(el.querySelector("staff")?.textContent ?? 1);
+        if (el.querySelector("grace")) { markings.push({ measure: mi, staff: markStaff, kind: "ornament" }); continue; }
+        if (el.querySelector("notations > ornaments")) markings.push({ measure: mi, staff: markStaff, kind: "ornament" });
+        if (el.querySelector("notations > articulations > staccato, notations > articulations > staccatissimo")) markings.push({ measure: mi, staff: markStaff, kind: "staccato" });
+        if (el.querySelector("notations > slur")) markings.push({ measure: mi, staff: markStaff, kind: "slur" });
         const dur = Number(el.querySelector("duration")?.textContent ?? 0) / divisions;
         const isChord = !!el.querySelector("chord");
         const start = isChord ? lastStart : cursor;
@@ -111,6 +133,7 @@ export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: num
           };
           const fingering = Number(el.querySelector("notations > technical > fingering")?.textContent);
           if (Number.isInteger(fingering) && fingering >= 1 && fingering <= 5) note.fingering = fingering;
+          if (el.querySelector("time-modification")) note.tuplet = true;
           const key = `${el.querySelector("voice")?.textContent ?? "1"}:${note.staff}:${note.pitch}`;
           const types = Array.from(el.querySelectorAll("tie, tied")).map((tie) => tie.getAttribute("type"));
           const previous = ties.get(key);
@@ -131,7 +154,7 @@ export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: num
     }
     });
   });
-  return { notes, measureStarts, chords: tidyChords(chords) };
+  return { notes, measureStarts, chords: tidyChords(chords), keys, markings };
 }
 
 export type PlaybackHands = "both" | "right" | "left";
