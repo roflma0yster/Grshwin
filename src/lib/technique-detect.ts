@@ -19,6 +19,8 @@ export const LEAP_MIN_SEMITONES = 12;
 export const INVERSION_MIN_NOTES = 3;
 export const INDEPENDENCE_MIN_DIFFERENT_ONSETS = 2;
 export const INDEPENDENCE_MAX_SHARED_RATIO = 0.5;
+export const CROSS_MIN_TRIPLETS = 3;
+export const CROSS_MIN_DUPLETS = 2;
 export const POSITION_SPAN_SEMITONES = 7; // five white keys, thumb to little finger
 export const ACCIDENTAL_MIN_NOTES = 2;
 /** Strength from the number of bars that use a technique. */
@@ -216,9 +218,20 @@ export function detectTechniques(parsed: ParsedForDetection): DetectionResult {
       if (n.start + n.duration > nextBeat + EPSILON) add("syncopation", [n.bar]);
     }
   }
-  for (const t of notes.filter((n) => n.tuplet)) {
-    const beat = Math.floor(t.start + EPSILON);
-    if (notes.some((o) => o.staff !== t.staff && !o.tuplet && Math.floor(o.start + EPSILON) === beat && o.start - beat > EPSILON)) add("cross-rhythms", [t.bar]);
+  const evenlySpaced = (line: N[]) => {
+    const starts = line.map((n) => n.start);
+    const spacing = starts.length > 1 ? starts[1]! - starts[0]! : 0;
+    return spacing > EPSILON && starts.every((start, i) => i === 0 || Math.abs(start - starts[i - 1]! - spacing) < EPSILON);
+  };
+  const soundingSpan = (line: N[]) => line.at(-1)!.start + line.at(-1)!.duration - line[0]!.start;
+  for (let b = 1; b <= barCount; b++) {
+    for (const staff of [1, 2]) {
+      const triplets = notes.filter((n) => n.bar === b && n.staff === staff && n.tuplet);
+      const duplets = notes.filter((n) => n.bar === b && n.staff !== staff && !n.tuplet);
+      if (triplets.length >= CROSS_MIN_TRIPLETS && duplets.length >= CROSS_MIN_DUPLETS &&
+        evenlySpaced(triplets) && evenlySpaced(duplets) &&
+        Math.abs(soundingSpan(triplets) - soundingSpan(duplets)) < EPSILON) add("cross-rhythms", [b]);
+    }
   }
   // accidentals not in the key signature
   const accidentalBars: number[] = [];

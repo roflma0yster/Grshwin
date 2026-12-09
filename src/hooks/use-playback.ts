@@ -25,7 +25,7 @@ export type PlayOptions = {
 type Hooks = { onBar?: (bar: number) => void; onStart?: () => void };
 
 /**
- * The one playback engine, shared by the catalog piece player and the uploaded-score player.
+ * The one playback engine, shared by pieces, uploaded scores and curated technique exercises.
  * Tone is loaded here, inside the Play click, so audio always starts from a user gesture.
  * Tempo behaves as it always has: it is read when Play is pressed.
  */
@@ -57,8 +57,10 @@ export function usePlayback(parsed: ParsedScore | null, hooks: Hooks = {}) {
     return () => { generation.current++; stopRef.current(); stopRef.current = () => {}; positionRef.current = null; };
   }, [parsed]);
 
-  const play = useCallback(async (o: PlayOptions) => {
-    if (!parsed || busyRef.current) return;
+  /** Play any already-parsed score through this same engine; used by the curated exercise panel. */
+  const playScore = useCallback(async (score: ParsedScore | null, o: PlayOptions) => {
+    if (!score || busyRef.current) return;
+    const scoreBars = Math.max(0, score.measureStarts.length - 1);
     const attempt = ++generation.current;
     busyRef.current = true; setBusy(true);
     try {
@@ -75,28 +77,28 @@ export function usePlayback(parsed: ParsedScore | null, hooks: Hooks = {}) {
         voice.dispose(); click.dispose();
       };
       const startM = o.loop ? o.from - 1 : 0;
-      const endM = o.loop ? o.to : bars;
-      const t0 = parsed.measureStarts[startM] ?? 0;
-      const t1 = parsed.measureStarts[endM] ?? 0;
+      const endM = o.loop ? o.to : scoreBars;
+      const t0 = score.measureStarts[startM] ?? 0;
+      const t1 = score.measureStarts[endM] ?? 0;
       const beat = 60 / o.tempo;
       if (t1 <= t0) { stop(); return; }
-      const lead = countInBeats(parsed.measureStarts, o.countInBars ?? 0); // beats of count-in before the music
+      const lead = countInBeats(score.measureStarts, o.countInBars ?? 0); // beats of count-in before the music
       const offset = lead * beat; // seconds
       const audible = o.audible ?? o.hands;
-      if (audible !== "none") practiceNotes(parsed.notes, t0, t1, audible).forEach((n) =>
+      if (audible !== "none") practiceNotes(score.notes, t0, t1, audible).forEach((n) =>
         transport.schedule((time) => voice.triggerAttackRelease(n.pitch, Math.max(0.05, n.duration * beat * 0.95), time), n.start * beat + offset));
-      barTransitions(parsed.measureStarts, startM, endM, o.tempo).forEach(({ bar, seconds }) => {
+      barTransitions(score.measureStarts, startM, endM, o.tempo).forEach(({ bar, seconds }) => {
         transport.schedule((time) => Tone.getDraw().schedule(() => {
           if (attempt === generation.current) { setCurrent(bar); hooksRef.current.onBar?.(bar); }
         }, time), seconds + offset);
       });
       // count-in clicks: an accented first click for each bar, then the rest of the beats
-      const barBeats = typicalBarBeats(parsed.measureStarts);
+      const barBeats = typicalBarBeats(score.measureStarts);
       for (let i = 0; i < Math.ceil(lead); i++) {
         transport.schedule((time) => click.triggerAttackRelease(i % barBeats === 0 ? "C3" : "G2", "32n", time), i * beat);
       }
       if (o.metronome) for (let b = 0; b < t1 - t0; b++) {
-        transport.schedule((time) => click.triggerAttackRelease(parsed.measureStarts.includes(t0 + b) ? "C3" : "G2", "32n", time), b * beat + offset);
+        transport.schedule((time) => click.triggerAttackRelease(score.measureStarts.includes(t0 + b) ? "C3" : "G2", "32n", time), b * beat + offset);
       }
       // the loop starts after the count-in, so the count-in plays once
       if (o.loop) { transport.loop = true; transport.loopStart = offset; transport.loopEnd = offset + (t1 - t0) * beat; }
@@ -107,7 +109,8 @@ export function usePlayback(parsed: ParsedScore | null, hooks: Hooks = {}) {
     } catch (error) {
       stop(); console.error("Score playback failed", error); toast.error("Playback could not start. Please try again.");
     } finally { busyRef.current = false; setBusy(false); }
-  }, [parsed, bars, stop]);
+  }, [stop]);
 
-  return { playing, busy, current, bars, activeInstrument, play, stop, position };
+  const play = useCallback((o: PlayOptions) => playScore(parsed, o), [parsed, playScore]);
+  return { playing, busy, current, bars, activeInstrument, play, playScore, stop, position };
 }
