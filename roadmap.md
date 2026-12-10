@@ -13,7 +13,7 @@
 - [x] Add audio-file comparison, playback, trimming and measured feedback
 - [x] Save and reopen private audio comparisons
 - [x] Test audio analysis and signed-in upload → compare → save → reopen
-- [ ] Test every score-technique detection rule and key changes
-- [ ] Add curated key-aware technique exercises and deterministic recommendations
-- [ ] Add “Practice for this piece” playback and passage looping to both players
-- [ ] Verify the practice panel in the browser and record remaining limits
+- [x] Test every score-technique detection rule and key changes
+- [x] Add curated key-aware technique exercises and deterministic recommendations
+- [x] Add “Practice for this piece” playback and passage looping to both players
+- [x] Verify the practice panel in the browser and record remaining limits

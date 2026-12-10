@@ -27,7 +27,7 @@ export function demoMusicXml(title: string) {
   return `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd"><score-partwise version="3.1"><work><work-title>${safeTitle} (demo excerpt)</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${measures}</part></score-partwise>`;
 }
 
-export type PlayNote = { pitch: string; start: number; duration: number; staff: number; measure: number; part?: number; fingering?: number; tuplet?: boolean };
+export type PlayNote = { pitch: string; start: number; duration: number; staff: number; measure: number; part?: number; fingering?: number; tuplet?: boolean; tupletActual?: number; tupletNormal?: number };
 
 /** A key signature from the MusicXML, starting at a 0-based measure. */
 export type KeyMark = { measure: number; fifths: number; mode?: "major" | "minor" };
@@ -133,7 +133,14 @@ export function parseNotes(xml: string): { notes: PlayNote[]; measureStarts: num
           };
           const fingering = Number(el.querySelector("notations > technical > fingering")?.textContent);
           if (Number.isInteger(fingering) && fingering >= 1 && fingering <= 5) note.fingering = fingering;
-          if (el.querySelector("time-modification")) note.tuplet = true;
+          const timeModification = el.querySelector("time-modification");
+          if (timeModification) {
+            note.tuplet = true;
+            const actual = Number(timeModification.querySelector("actual-notes")?.textContent);
+            const normal = Number(timeModification.querySelector("normal-notes")?.textContent);
+            if (actual > 0) note.tupletActual = actual;
+            if (normal > 0) note.tupletNormal = normal;
+          }
           const key = `${el.querySelector("voice")?.textContent ?? "1"}:${note.staff}:${note.pitch}`;
           const types = Array.from(el.querySelectorAll("tie, tied")).map((tie) => tie.getAttribute("type"));
           const previous = ties.get(key);

@@ -30,6 +30,13 @@ const keySkills = ["scale-passages", "arpeggios-broken-chords", "chord-inversion
     expect(prepared.score.measureStarts).toEqual([0, 4, 8, 12]);
   });
 
+  it("keeps beginner exercises free of blocked intervals and fast tempo hints", () => {
+    const beginners = TECHNIQUE_EXERCISES.filter((exercise) => exercise.level.min < 700);
+    expect(beginners.length).toBeGreaterThan(0);
+    expect(beginners.every((exercise) => exercise.tempoPercent <= 60)).toBe(true);
+    expect(beginners.every((exercise) => exercise.pattern.every((event) => event.degrees.length <= 1))).toBe(true);
+  });
+
   it("supports independent hand rhythms", () => {
     const exercise = TECHNIQUE_EXERCISES.find((item) => item.id === "independence-quarter-half")!;
     const prepared = prepareExercise(exercise, exerciseKey(0, "major"), 80);

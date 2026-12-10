@@ -72,6 +72,10 @@ describe("score technique detection", () => {
   it("does not flag tuplets without a contrasting duple pattern", () => {
     expect(bars(parsed([note("C4", 0, 2 / 3, 1, 0, true), note("D4", 2 / 3, 2 / 3, 1, 0, true), note("E4", 4 / 3, 2 / 3, 1, 0, true)]), "cross-rhythms")).toBeUndefined();
   });
+  it("does not call quintuplets against duplets a three-against-two rhythm", () => {
+    const quintuplets = [0, 0.4, 0.8, 1.2, 1.6].map((start, index) => ({ ...note(["C4", "D4", "E4", "F4", "G4"][index]!, start, 0.4, 1, 0, true), tupletActual: 5, tupletNormal: 4 }));
+    expect(bars(parsed([...quintuplets, note("C3", 0, 1, 2), note("G3", 1, 1, 2)]), "cross-rhythms")).toBeUndefined();
+  });
   it("reads ornament markings and nothing else", () => {
     expect(bars(parsed([], { markings: [{ measure: 1, staff: 1, kind: "ornament" }] }), "ornaments")).toEqual([2]);
     expect(bars(parsed([]), "ornaments")).toBeUndefined();

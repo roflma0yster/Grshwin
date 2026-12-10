@@ -70,7 +70,7 @@ export function strengthFor(barCount: number): Strength {
   return barCount >= STRENGTH_BARS.three ? 3 : barCount >= STRENGTH_BARS.two ? 2 : 1;
 }
 
-type N = { midi: number; pc: number; start: number; duration: number; staff: number; bar: number; tuplet: boolean };
+type N = { midi: number; pc: number; start: number; duration: number; staff: number; bar: number; tuplet: boolean; tupletActual?: number; tupletNormal?: number };
 const bar = (n: { measure: number }) => n.measure + 1;
 
 /** Key sections: one per key signature; the mode comes from the file, otherwise from the notes. */
@@ -102,7 +102,7 @@ export function keyAt(keys: readonly KeySection[], barNumber: number): KeySectio
 function toN(notes: readonly PlayNote[]): N[] {
   return notes.flatMap((n) => {
     const midi = pitchToMidi(n.pitch);
-    return midi === null ? [] : [{ midi, pc: mod12(midi), start: n.start, duration: n.duration, staff: n.staff === 2 ? 2 : 1, bar: bar(n), tuplet: !!n.tuplet }];
+    return midi === null ? [] : [{ midi, pc: mod12(midi), start: n.start, duration: n.duration, staff: n.staff === 2 ? 2 : 1, bar: bar(n), tuplet: !!n.tuplet, ...(n.tupletActual ? { tupletActual: n.tupletActual } : {}), ...(n.tupletNormal ? { tupletNormal: n.tupletNormal } : {}) }];
   }).sort((a, b) => a.start - b.start || a.midi - b.midi);
 }
 /** Onsets per hand: notes that start together. */
@@ -226,7 +226,8 @@ export function detectTechniques(parsed: ParsedForDetection): DetectionResult {
   const soundingSpan = (line: N[]) => line.at(-1)!.start + line.at(-1)!.duration - line[0]!.start;
   for (let b = 1; b <= barCount; b++) {
     for (const staff of [1, 2]) {
-      const triplets = notes.filter((n) => n.bar === b && n.staff === staff && n.tuplet);
+      const triplets = notes.filter((n) => n.bar === b && n.staff === staff && n.tuplet &&
+        (n.tupletActual === undefined || (n.tupletActual === 3 && n.tupletNormal === 2)));
       const duplets = notes.filter((n) => n.bar === b && n.staff !== staff && !n.tuplet);
       if (triplets.length >= CROSS_MIN_TRIPLETS && duplets.length >= CROSS_MIN_DUPLETS &&
         evenlySpaced(triplets) && evenlySpaced(duplets) &&
