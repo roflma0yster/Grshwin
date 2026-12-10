@@ -14,9 +14,12 @@ import { demoMusicXml, parseNotes } from "@/lib/music";
 import { followSuspended } from "@/lib/score-following";
 import { usePlayback } from "@/hooks/use-playback";
 import { usePlayAlongSettings } from "@/hooks/use-play-along";
+import { useLearnerRating } from "@/hooks/use-learner-rating";
 import { FallingNotes } from "@/components/FallingNotes";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
+import { PracticeForPiece } from "@/components/PracticeForPiece";
 import { playRole } from "@/lib/play-along";
+import type { PracticeRecommendation } from "@/lib/technique-practice";
 import { InstrumentSelect, useInstrumentChoice } from "@/components/InstrumentSelect";
 
 export const Route = createFileRoute("/_authenticated/piece/$id")({
@@ -57,22 +60,37 @@ function PiecePlayer() {
   const [autoScroll, setAutoScroll] = useState(true);
   const [suspended, setSuspended] = useState(false);
   const [followRequest, setFollowRequest] = useState(0);
+  const [activeExercise, setActiveExercise] = useState<PracticeRecommendation | null>(null);
 
   useEffect(() => { if (piece) setTempo(piece.default_tempo); }, [piece]);
   const parsed = useMemo(() => (xml ? parseNotes(xml) : null), [xml]);
   const measureCount = parsed ? parsed.measureStarts.length - 1 : 0;
   useEffect(() => { if (measureCount) setTo(Math.min(4, measureCount)); }, [measureCount]);
-  useEffect(() => { setFrom(1); }, [xml]);
+  useEffect(() => { setFrom(1); setActiveExercise(null); }, [xml]);
 
   const [instrumentId, setInstrumentId] = useInstrumentChoice();
   const [along, updateAlong] = usePlayAlongSettings();
+  const rating = useLearnerRating();
   const role = playRole(along, hands);
-  const { playing, busy, current, activeInstrument, play: startPlayback, stop, position } = usePlayback(parsed, {
+  const { playing, busy, current, activeInstrument, play: startPlayback, playScore, stop, position } = usePlayback(parsed, {
     onBar: () => setFollowRequest((value) => value + 1),
     onStart: () => setSuspended((value) => followSuspended(value, "start")),
   });
-  const play = () => startPlayback({ tempo, hands, metronome, loop, from, to, instrumentId, audible: role.audible, countInBars: role.countInBars });
+  const play = () => {
+    setActiveExercise(null);
+    void startPlayback({ tempo, hands, metronome, loop, from, to, instrumentId, audible: role.audible, countInBars: role.countInBars });
+  };
+  const playExercise = (recommendation: PracticeRecommendation) => {
+    setActiveExercise(recommendation);
+    const exercise = recommendation.exercise;
+    void playScore(exercise.score, { tempo: exercise.tempo, hands: exercise.hands, metronome: false, loop: false, from: 1, to: exercise.score.measureStarts.length - 1, instrumentId, audible: exercise.hands, countInBars: 0 });
+  };
+  const stopAll = () => { setActiveExercise(null); stop(); };
+  const loopExercise = (range: { from: number; to: number }) => {
+    setActiveExercise(null); setFrom(range.from); setTo(range.to); setLoop(true);
+  };
   const locked = playing || busy;
+  const exercise = playing ? activeExercise : null;
 
   if (!piece) return <p className="text-muted-foreground">Loading…</p>;
 
@@ -90,15 +108,15 @@ function PiecePlayer() {
 
       <ScoreStage
         toolbar={<>
-          <Button size="lg" onClick={playing ? stop : play} disabled={!parsed || busy}>
+          <Button size="lg" onClick={playing ? stopAll : play} disabled={!parsed || busy}>
             {playing ? <><Square className="h-4 w-4" /> Stop</> : <><Play className="h-4 w-4" /> Play</>}
           </Button>
           <div className="min-w-40 flex-1 space-y-1 md:max-w-xs">
-            <div className="flex justify-between text-sm"><span>Tempo</span><span className="font-semibold">♩ = {tempo}</span></div>
-            <Slider aria-label="Tempo" min={30} max={180} step={2} value={[tempo]} onValueChange={([v]) => setTempo(v ?? 80)} disabled={locked} />
+            <div className="flex justify-between text-sm"><span>Tempo</span><span className="font-semibold">♩ = {exercise ? exercise.exercise.tempo : tempo}</span></div>
+            <Slider aria-label="Tempo" min={30} max={180} step={2} value={[exercise ? exercise.exercise.tempo : tempo]} onValueChange={([v]) => setTempo(v ?? 80)} disabled={locked} />
           </div>
-          <p role="status" className="text-sm text-muted-foreground">{current ? `Bar ${current} / ${measureCount}` : `${measureCount} bars`}</p>
-          {autoScroll && suspended && <Button variant="outline" size="sm" onClick={() => { setSuspended((value) => followSuspended(value, "resume")); setFollowRequest((n) => n + 1); }}><LocateFixed className="h-4 w-4" />Resume auto-scroll</Button>}
+          <p role="status" className="text-sm text-muted-foreground">{exercise ? `Exercise: ${exercise.exercise.title}` : current ? `Bar ${current} / ${measureCount}` : `${measureCount} bars`}</p>
+          {autoScroll && suspended && !exercise && <Button variant="outline" size="sm" onClick={() => { setSuspended((value) => followSuspended(value, "resume")); setFollowRequest((n) => n + 1); }}><LocateFixed className="h-4 w-4" />Resume auto-scroll</Button>}
         </>}
         options={<>
           <div className="flex flex-wrap items-center gap-2">
@@ -122,13 +140,14 @@ function PiecePlayer() {
             </div>
           </div>
           <PlayAlongControls settings={along} update={updateAlong} locked={locked} />
+          {parsed && <PracticeForPiece parsed={parsed} rating={rating} pieceTempo={tempo} locked={locked} activeId={exercise?.exercise.id ?? null} onPlay={playExercise} onLoop={loopExercise} />}
           <div className="flex items-center gap-3">
             <Switch id="auto-scroll" checked={autoScroll} onCheckedChange={(value) => { setAutoScroll(value); if (value) { setSuspended(false); setFollowRequest((n) => n + 1); } }} />
             <Label htmlFor="auto-scroll">Auto-scroll</Label>
           </div>
         </>}
-        sheet={xml ? <SheetMusic xml={xml} zoom={1.2} activeBar={current} follow={playing && autoScroll && !suspended} followRequest={followRequest} onManualScroll={() => { if (playing) setSuspended((value) => followSuspended(value, "manual")); }} /> : <p className="p-4 text-muted-foreground">Loading score…</p>}
-        roll={along.showRoll ? <FallingNotes parsed={parsed} loop={loop} from={from} to={to} tempo={tempo} playing={playing} getPosition={position} settings={along} role={role} bar={current} /> : null}
+        sheet={xml ? <SheetMusic xml={xml} zoom={1.2} activeBar={exercise ? null : current} follow={playing && !exercise && autoScroll && !suspended} followRequest={followRequest} onManualScroll={() => { if (playing && !exercise) setSuspended((value) => followSuspended(value, "manual")); }} /> : <p className="p-4 text-muted-foreground">Loading score…</p>}
+        roll={along.showRoll ? <FallingNotes parsed={exercise ? exercise.exercise.score : parsed} loop={exercise ? false : loop} from={exercise ? 1 : from} to={exercise ? exercise.exercise.score.measureStarts.length - 1 : to} tempo={exercise ? exercise.exercise.tempo : tempo} playing={playing} getPosition={position} settings={along} role={exercise ? { ...role, yourStaffs: null } : role} bar={current} /> : null}
       />
       <p className="mt-4 text-xs text-muted-foreground">{piece.license}{piece.source_url && <> · <a className="underline" href={piece.source_url} target="_blank" rel="noreferrer">Source</a></>}</p>
     </>
