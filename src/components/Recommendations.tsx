@@ -10,15 +10,14 @@ import { cn } from "@/lib/utils";
 
 const FIT_LABEL = { comfortable: "Comfortable fit", stretch: "Gentle stretch", challenge: "Challenge" } as const;
 
-/** Ranked suggestions with a "what you'll learn" breakdown. Pass a seed piece for "more like this". */
-export function Recommendations({ seedPieceId = null, title = "Recommended for you" }: { seedPieceId?: string | null; title?: string }) {
+/** Ranked suggestions with a "what you'll learn" breakdown. Pass a seed piece for "more like this". The page supplies the heading. */
+export function Recommendations({ seedPieceId = null }: { seedPieceId?: string | null }) {
   const load = useServerFn(getRecommendations);
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ["recommendations", seedPieceId], queryFn: () => load({ data: { seedPieceId } }) });
 
   return (
-    <section aria-labelledby="recs-heading" className="mb-10">
+    <div>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="recs-heading" className="font-display text-2xl">{title}</h2>
         {data && <p className="text-sm text-muted-foreground">Your level: {data.level}, {describeRating(data.rating, data.deviation)}{data.estimated ? " · estimated from your onboarding answer" : ""} · <Link to="/level" className="underline">improve this</Link></p>}
       </div>
       {isLoading ? <p role="status" className="text-muted-foreground">Finding pieces for you…</p>
@@ -51,6 +50,6 @@ export function Recommendations({ seedPieceId = null, title = "Recommended for y
             ))}
           </div>
         </>}
-    </section>
+    </div>
   );
 }
