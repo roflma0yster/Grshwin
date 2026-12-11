@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cable, LocateFixed, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { InstrumentSelect, useInstrumentChoice } from "@/components/InstrumentSelect";
+import { FallingNotes } from "@/components/FallingNotes";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
 import { ScoreStage } from "@/components/ScoreStage";
 import { SheetMusic } from "@/components/SheetMusic";
@@ -12,7 +13,7 @@ import { useFollowAlong } from "@/hooks/use-follow-along";
 import { useLiveSound } from "@/hooks/use-live-sound";
 import { useMidiInput, type MidiStatus } from "@/hooks/use-midi-input";
 import type { ParsedScore } from "@/hooks/use-playback";
-import { buildSteps } from "@/lib/follow-along";
+import { buildSteps, easePosition } from "@/lib/follow-along";
 import { playRole, type PlayAlongSettings } from "@/lib/play-along";
 import { followSuspended } from "@/lib/score-following";
 
@@ -32,6 +33,20 @@ const MIDI_TEXT: Record<MidiStatus, string> = {
   unsupported: "This browser has no MIDI support (try Chrome or Edge). You can still use the on-screen piano.",
 };
 
+/** The falling notes' position in beats: eases to `target` and stays there. Read every frame by FallingNotes. */
+function useEasedPosition(target: number) {
+  const state = useRef({ shown: target, target, at: 0, reduced: null as boolean | null });
+  state.current.target = target;
+  return useCallback(() => {
+    const s = state.current;
+    s.reduced ??= window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const now = performance.now();
+    s.shown = easePosition(s.shown, s.target, s.at ? (now - s.at) / 1000 : 1, s.reduced);
+    s.at = now;
+    return s.shown;
+  }, []);
+}
+
 /**
  * "Wait for me": the music does not move until you hold the notes on the page. There is no clock and no
  * audio schedule here, so it does not use the playback engine; the sheet only highlights the bar you are in.
@@ -45,7 +60,8 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
   const [followRequest, setFollowRequest] = useState(0);
   useEffect(() => { setFrom(1); setTo(Math.max(1, bars)); }, [xml, bars]);
 
-  const staffs = useMemo(() => playRole(settings, "both").yourStaffs, [settings]);
+  const role = useMemo(() => playRole(settings, "both"), [settings]);
+  const staffs = role.yourStaffs;
   const staffKey = staffs ? [...staffs].sort().join(",") : "all";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- staffKey is the stable form of the staffs Set
   const steps = useMemo(() => buildSteps(parsed, staffs, { from, to }), [parsed, staffKey, from, to]);
@@ -64,6 +80,13 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
     for (const s of steps) for (const m of s.midis) { if (m < lo) lo = m; if (m > hi) hi = m; }
     return lo <= hi ? [lo, hi] : [48, 71];
   }, [steps]);
+
+  // Falling notes: the roll shows the bar range, and its clock is the step you are on, not a timer.
+  const rangeStart = parsed.measureStarts[from - 1] ?? 0;
+  const rangeSpan = Math.max(0, (parsed.measureStarts[to] ?? rangeStart) - rangeStart);
+  const rollBeat = finished ? Math.max(0, rangeSpan - 0.01) : step ? Math.max(0, step.beat - rangeStart) : 0;
+  const getRollPosition = useEasedPosition(rollBeat);
+  const rollSettings = useMemo(() => ({ ...settings, syncMs: 0 }), [settings]);
 
   useEffect(() => { if (finished && loop && steps.length) restart(0); }, [finished, loop, steps.length, restart]);
 
@@ -123,8 +146,13 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
           <p role="status" className="text-sm"><span className="text-muted-foreground">Play </span><b>{step.midis.map(noteLabel).join(" + ")}</b>
             <span className="text-muted-foreground"> — the music waits for you{step.midis.length > 1 ? `. Held ${[...statuses.values()].filter((s) => s === "held").length} of ${step.midis.length}` : ""}</span></p>
         )}
-      <div className="min-h-0 flex-1"><StepKeyboard lowest={lowest} highest={highest} statuses={statuses} onPress={pressOnScreen} onRelease={releaseOnScreen} /></div>
-      <p className="text-xs text-muted-foreground">Needed keys show a dot, correct keys turn green, and a wrong key shows a cross. The music will not move until only the right notes are down.</p>
+      {settings.showRoll && steps.length > 0 && (
+        <div className="min-h-0 flex-[3]">
+          <FallingNotes parsed={parsed} loop from={from} to={to} tempo={80} playing={!finished} getPosition={getRollPosition} settings={rollSettings} role={role} bar={bar} />
+        </div>
+      )}
+      <div className={settings.showRoll && steps.length > 0 ? "h-24 shrink-0" : "min-h-0 flex-1"}><StepKeyboard lowest={lowest} highest={highest} statuses={statuses} onPress={pressOnScreen} onRelease={releaseOnScreen} /></div>
+      <p className="text-xs text-muted-foreground">Needed keys show a dot, correct keys turn green, and a wrong key shows a cross. The music will not move until only the right notes are down. Turn “Falling notes” off in Options for a bigger piano.</p>
     </div>
   );
 

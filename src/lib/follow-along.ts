@@ -147,3 +147,15 @@ export function summarize(state: FollowState, steps: readonly Step[]): FollowSum
   const passed = Math.min(state.index, steps.length);
   return { steps: steps.length, cleanSteps: state.cleanSteps, mistakes: state.mistakes, accuracy: passed ? Math.round((state.cleanSteps / passed) * 100) : 0, hardestBar: hardest };
 }
+
+/**
+ * Where the falling notes are drawn while waiting: they glide to the beat of the step you must play and stop
+ * there. Going backwards (Restart) or a long jump (a new bar range) snaps, and so does reduced motion.
+ * Frame-rate independent; returns `target` exactly once it is close enough.
+ */
+export function easePosition(current: number, target: number, dtSeconds: number, snap = false): number {
+  const gap = target - current;
+  if (snap || gap <= 0 || gap > 8 || gap < 0.002) return target;
+  if (!(dtSeconds > 0)) return current;
+  return current + gap * (1 - Math.exp(-dtSeconds * 14));
+}
