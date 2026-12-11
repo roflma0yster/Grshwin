@@ -18,8 +18,9 @@ import { useLearnerRating } from "@/hooks/use-learner-rating";
 import { FallingNotes } from "@/components/FallingNotes";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
 import { PracticeForPiece } from "@/components/PracticeForPiece";
+import { ModeToggle } from "@/components/ModeToggle";
 import { WaitForMeStage } from "@/components/WaitForMeStage";
-import { playRole } from "@/lib/play-along";
+import { modeForView, playRole, viewOfMode, type PlayerView } from "@/lib/play-along";
 import type { PracticeRecommendation } from "@/lib/technique-practice";
 import { InstrumentSelect, useInstrumentChoice } from "@/components/InstrumentSelect";
 
@@ -94,6 +95,8 @@ function PiecePlayer() {
   const loopExercise = (range: { from: number; to: number }) => {
     setActiveExercise(null); setFrom(range.from); setTo(range.to); setLoop(true);
   };
+  // Switching view stops any playback first, so nothing keeps sounding after the Watch stage is replaced.
+  const switchView = (view: PlayerView) => { stopAll(); updateAlong({ mode: modeForView(along.mode, view) }); };
   const locked = playing || busy;
   const exercise = playing ? activeExercise : null;
 
@@ -113,6 +116,7 @@ function PiecePlayer() {
 
       {along.mode === "wait" && xml && parsed ? <WaitForMeStage xml={xml} parsed={parsed} settings={along} update={updateAlong} /> : <ScoreStage
         toolbar={<>
+          <ModeToggle view={viewOfMode(along.mode)} onChange={switchView} />
           <Button size="lg" onClick={playing ? stopAll : play} disabled={!parsed || busy}>
             {playing ? <><Square className="h-4 w-4" /> Stop</> : <><Play className="h-4 w-4" /> Play</>}
           </Button>

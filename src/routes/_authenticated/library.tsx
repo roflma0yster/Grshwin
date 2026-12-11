@@ -75,7 +75,6 @@ function LibraryPage() {
                 </div>
               </Link>
               <div className="mt-3 flex gap-2">
-                <Button asChild size="sm" variant="outline"><Link to="/piece/$id" params={{ id: p.id }}>Open player</Link></Button>
                 <Button asChild size="sm"><Link to="/piece/$id" params={{ id: p.id }} search={{ mode: "wait" }}><Music className="h-4 w-4" />Play along</Link></Button>
               </div>
               <div className="mt-3 flex justify-between text-xs text-muted-foreground">

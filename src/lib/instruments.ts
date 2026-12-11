@@ -102,6 +102,54 @@ export const INSTRUMENTS = [
       return voiceOf(synth, () => filter.dispose());
     },
   },
+  {
+    id: "bright-piano", label: "Bright piano",
+    create: (Tone) => {
+      const synth = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: 2, modulationIndex: 2.2, oscillator: { type: "sine" },
+        envelope: { attack: 0.002, decay: 0.5, sustain: 0.25, release: 0.6 },
+        modulation: { type: "sine" }, modulationEnvelope: { attack: 0.002, decay: 0.3, sustain: 0.1, release: 0.4 },
+      }).toDestination();
+      synth.volume.value = -12;
+      return voiceOf(synth);
+    },
+  },
+  {
+    id: "vibraphone", label: "Vibraphone",
+    create: (Tone) => {
+      const synth = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: 3.01, modulationIndex: 0.8, oscillator: { type: "sine" },
+        envelope: { attack: 0.001, decay: 1.6, sustain: 0.1, release: 1.5 },
+        modulation: { type: "sine" }, modulationEnvelope: { attack: 0.002, decay: 0.6, sustain: 0, release: 0.5 },
+      }).toDestination();
+      synth.volume.value = -12;
+      return voiceOf(synth);
+    },
+  },
+  {
+    id: "marimba", label: "Marimba",
+    create: (Tone) => {
+      const synth = new Tone.PolySynth(Tone.FMSynth, {
+        harmonicity: 3.9, modulationIndex: 1, oscillator: { type: "sine" },
+        envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.4 },
+        modulation: { type: "sine" }, modulationEnvelope: { attack: 0.001, decay: 0.15, sustain: 0, release: 0.15 },
+      }).toDestination();
+      synth.volume.value = -10;
+      return voiceOf(synth);
+    },
+  },
+  {
+    id: "warm-pad", label: "Warm pad",
+    create: (Tone) => {
+      const filter = new Tone.Filter(1400, "lowpass").toDestination();
+      const synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "fatsine", count: 3, spread: 18 },
+        envelope: { attack: 0.6, decay: 0.3, sustain: 0.8, release: 1.8 },
+      }).connect(filter);
+      synth.volume.value = -14;
+      return voiceOf(synth, () => filter.dispose());
+    },
+  },
 ] as const satisfies readonly Instrument[];
 
 export type InstrumentId = (typeof INSTRUMENTS)[number]["id"];

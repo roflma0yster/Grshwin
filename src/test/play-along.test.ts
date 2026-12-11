@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { settingsFromStorage, settingsToStore, DEFAULT_PLAY_ALONG, LOOK_AHEAD_RANGE, SYNC_RANGE, countInBeats, countInNumber, parsePlayAlongSettings, playRole, syncBeats, typicalBarBeats } from "@/lib/play-along";
+import { modeForView, viewOfMode, settingsFromStorage, settingsToStore, DEFAULT_PLAY_ALONG, LOOK_AHEAD_RANGE, SYNC_RANGE, countInBeats, countInNumber, parsePlayAlongSettings, playRole, syncBeats, typicalBarBeats } from "@/lib/play-along";
 
 describe("saved settings", () => {
   it("uses the defaults for missing, wrong or corrupt values", () => {
@@ -60,6 +60,22 @@ describe("Wait for me is per visit", () => {
     expect(settingsFromStorage({ mode: "wait", yourHand: "both" })).toMatchObject({ mode: "watch", yourHand: "both" });
     expect(settingsFromStorage({ mode: "along" }).mode).toBe("along");
     expect(settingsFromStorage("junk")).toEqual(DEFAULT_PLAY_ALONG);
+  });
+});
+
+describe("player view toggle", () => {
+  it("shows Play along only for Wait for me; every other mode is the Watch player", () => {
+    expect(viewOfMode("wait")).toBe("play-along");
+    expect(viewOfMode("watch")).toBe("watch");
+    expect(viewOfMode("along")).toBe("watch");
+  });
+  it("Play along always means Wait for me", () => {
+    for (const mode of ["watch", "along", "wait"] as const) expect(modeForView(mode, "play-along")).toBe("wait");
+  });
+  it("Watch player leaves Watch and accompaniment as they are, and leaves Wait for me for Watch", () => {
+    expect(modeForView("wait", "watch")).toBe("watch");
+    expect(modeForView("watch", "watch")).toBe("watch");
+    expect(modeForView("along", "watch")).toBe("along");
   });
 });
 

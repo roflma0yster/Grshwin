@@ -10,6 +10,11 @@ describe("instrument registry", () => {
   it("offers at least the five voices the player expects", () => {
     expect(INSTRUMENTS.length).toBeGreaterThanOrEqual(5);
   });
+  it("includes the extra tones offered in the sound menu, after the originals", () => {
+    const ids = INSTRUMENTS.map((i) => i.id) as string[];
+    for (const id of ["soft-piano", "electric-piano", "organ", "music-box", "strings", "harpsichord", "bright-piano", "vibraphone", "marimba", "warm-pad"]) expect(ids).toContain(id);
+    expect(ids.indexOf("soft-piano")).toBe(0);
+  });
   it("has a default that exists, and it is the original piano sound", () => {
     expect(isInstrumentId(DEFAULT_INSTRUMENT_ID)).toBe(true);
     expect(DEFAULT_INSTRUMENT_ID).toBe("soft-piano");
