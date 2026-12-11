@@ -15,8 +15,9 @@ import { SheetMusic } from "@/components/SheetMusic";
 import { FallingNotes } from "@/components/FallingNotes";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
 import { PracticeForPiece } from "@/components/PracticeForPiece";
+import { ModeToggle } from "@/components/ModeToggle";
 import { WaitForMeStage } from "@/components/WaitForMeStage";
-import { playRole } from "@/lib/play-along";
+import { modeForView, playRole, viewOfMode, type PlayerView } from "@/lib/play-along";
 import { parseNotes, type PlaybackHands } from "@/lib/music";
 import { followSuspended } from "@/lib/score-following";
 import type { PracticeRecommendation } from "@/lib/technique-practice";
@@ -56,11 +57,13 @@ export function ScorePlayback({ xml, initialMode }: { xml: string; initialMode?:
   const loopExercise = (range: { from: number; to: number }) => {
     setActiveExercise(null); setFrom(range.from); setTo(range.to); setLoop(true);
   };
+  const switchView = (view: PlayerView) => { stopAll(); updateAlong({ mode: modeForView(along.mode, view) }); };
   const locked = playing || busy;
   const exercise = playing ? activeExercise : null;
   if (along.mode === "wait" && parsed.notes.length) return <WaitForMeStage xml={xml} parsed={parsed} settings={along} update={updateAlong} />;
   return <ScoreStage
     toolbar={<>
+      <ModeToggle view={viewOfMode(along.mode)} onChange={switchView} />
       <Button disabled={busy || !parsed.notes.length} onClick={playing ? stopAll : play}>{playing ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}{playing ? "Stop" : "Play"}</Button>
       <div className="min-w-40 flex-1 space-y-1 md:max-w-xs"><p className="text-sm">Tempo · ♩ = {exercise ? exercise.exercise.tempo : tempo}</p><Slider aria-label="Tempo" value={[exercise ? exercise.exercise.tempo : tempo]} min={30} max={180} step={2} disabled={locked} onValueChange={([v]) => setTempo(v ?? 80)} /></div>
       <p role="status" className="text-sm text-muted-foreground">{exercise ? `Exercise: ${exercise.exercise.title}` : current ? `Bar ${current} / ${bars}` : `${bars} bars`}</p>

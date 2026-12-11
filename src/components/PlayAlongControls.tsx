@@ -20,11 +20,10 @@ export function PlayAlongControls({ settings, update, locked }: Props) {
   return (
     <section aria-label="Play along" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <div role="group" aria-label="Mode" className="flex gap-1">
-          <Button size="sm" variant={!yours ? "secondary" : "outline"} aria-pressed={!yours} disabled={locked} onClick={() => update({ mode: "watch" })}>Watch</Button>
-          <Button size="sm" variant={along ? "secondary" : "outline"} aria-pressed={along} disabled={locked} onClick={() => update({ mode: "along" })}>Play along</Button>
-          <Button size="sm" variant={wait ? "secondary" : "outline"} aria-pressed={wait} disabled={locked} onClick={() => update({ mode: "wait" })}>Wait for me</Button>
-        </div>
+        {!wait && <div role="group" aria-label="Watch player style" className="flex gap-1">
+          <Button size="sm" variant={!along ? "secondary" : "outline"} aria-pressed={!along} disabled={locked} onClick={() => update({ mode: "watch" })}>Watch</Button>
+          <Button size="sm" variant={along ? "secondary" : "outline"} aria-pressed={along} disabled={locked} onClick={() => update({ mode: "along" })}>Play along with accompaniment</Button>
+        </div>}
         {yours && <>
           <div role="group" aria-label="Your hand" className="flex items-center gap-1.5 text-sm">
             <span className="text-muted-foreground">Your hand</span>

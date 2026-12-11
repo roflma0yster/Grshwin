@@ -59,6 +59,18 @@ export function settingsFromStorage(raw: unknown): PlayAlongSettings {
   return settings.mode === "wait" ? { ...settings, mode: "watch" } : settings;
 }
 
+/** What the player sees: Play along (Wait for me) or the Watch player. The clock-driven "with accompaniment" mode is a Watch-player option. */
+export type PlayerView = "play-along" | "watch";
+export const viewOfMode = (mode: PlayAlongMode): PlayerView => (mode === "wait" ? "play-along" : "watch");
+/**
+ * The mode to switch to when the player picks a view. Picking Watch while already in the Watch player (including
+ * "with accompaniment") changes nothing, so their choice there is not thrown away.
+ */
+export function modeForView(current: PlayAlongMode, view: PlayerView): PlayAlongMode {
+  if (view === "play-along") return "wait";
+  return current === "wait" ? "watch" : current;
+}
+
 export type PlayRole = {
   /** What the app plays aloud. "none" means only the click. */
   audible: PlaybackHands | "none";

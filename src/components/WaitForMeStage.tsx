@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { InstrumentSelect, useInstrumentChoice } from "@/components/InstrumentSelect";
 import { FallingNotes } from "@/components/FallingNotes";
+import { ModeToggle } from "@/components/ModeToggle";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
 import { ScoreStage } from "@/components/ScoreStage";
 import { SheetMusic } from "@/components/SheetMusic";
@@ -14,7 +15,7 @@ import { useLiveSound } from "@/hooks/use-live-sound";
 import { useMidiInput, type MidiStatus } from "@/hooks/use-midi-input";
 import type { ParsedScore } from "@/hooks/use-playback";
 import { buildSteps, easePosition } from "@/lib/follow-along";
-import { playRole, type PlayAlongSettings } from "@/lib/play-along";
+import { modeForView, playRole, type PlayAlongSettings } from "@/lib/play-along";
 import { followSuspended } from "@/lib/score-following";
 
 type Props = {
@@ -99,6 +100,7 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
   const percent = steps.length ? Math.round((Math.min(state.index, steps.length) / steps.length) * 100) : 0;
 
   const toolbar = <>
+    <ModeToggle view="play-along" onChange={(view) => update({ mode: modeForView("wait", view) })} />
     <Button onClick={() => { restart(0); setSuspended((v) => followSuspended(v, "resume")); setFollowRequest((n) => n + 1); }} disabled={!steps.length}><RotateCcw className="h-4 w-4" />Restart</Button>
     <div className="min-w-48 flex-1 space-y-1 md:max-w-sm">
       <p className="flex justify-between text-sm"><span>Progress</span><span role="status"><b>{finished ? "Done" : bar ? `Bar ${bar} / ${bars}` : "—"}</b> · step {Math.min(state.index + (finished ? 0 : 1), steps.length)} / {steps.length}</span></p>
@@ -108,7 +110,7 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
     {midiConnected
       ? <p className="flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-sm text-emerald-800"><span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />{midi.deviceName} connected</p>
       : <Button variant="outline" size="sm" disabled={midi.status === "connecting"} onClick={() => { void live.warmUp(); void midi.connect(); }}><Cable className="h-4 w-4" />Connect MIDI</Button>}
-    <Button variant="outline" size="sm" onClick={() => update({ mode: "watch" })}>Back to Watch player</Button>
+    <InstrumentSelect value={instrumentId} onChange={setInstrumentId} playingInstrument={null} />
     {suspended && !finished && <Button variant="outline" size="sm" onClick={() => { setSuspended((v) => followSuspended(v, "resume")); setFollowRequest((n) => n + 1); }}><LocateFixed className="h-4 w-4" />Resume auto-scroll</Button>}
   </>;
 
@@ -123,7 +125,6 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
       </div>
       <div className="flex items-center gap-2"><Switch id="wait-loop" checked={loop} onCheckedChange={setLoop} /><Label htmlFor="wait-loop">Loop these bars</Label></div>
       <div className="flex items-center gap-2"><Switch id="wait-live-sound" checked={settings.liveSound} onCheckedChange={(v) => update({ liveSound: v })} /><Label htmlFor="wait-live-sound">Hear my MIDI keyboard</Label></div>
-      <InstrumentSelect value={instrumentId} onChange={setInstrumentId} playingInstrument={null} />
       <div className="flex items-center gap-2"><Switch id="wait-octave" checked={settings.ignoreOctave} onCheckedChange={(v) => update({ ignoreOctave: v })} /><Label htmlFor="wait-octave">Any octave is fine</Label></div>
     </div>
     {midiConnected && settings.liveSound && <p className="text-xs text-muted-foreground">Notes you play on {midi.deviceName} sound through this page. If your keyboard has its own speakers, turn “Hear my MIDI keyboard” off to avoid hearing it twice.</p>}
