@@ -15,13 +15,14 @@ import { SheetMusic } from "@/components/SheetMusic";
 import { FallingNotes } from "@/components/FallingNotes";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
 import { PracticeForPiece } from "@/components/PracticeForPiece";
+import { WaitForMeStage } from "@/components/WaitForMeStage";
 import { playRole } from "@/lib/play-along";
 import { parseNotes, type PlaybackHands } from "@/lib/music";
 import { followSuspended } from "@/lib/score-following";
 import type { PracticeRecommendation } from "@/lib/technique-practice";
 import { LocateFixed } from "lucide-react";
 
-export function ScorePlayback({ xml }: { xml: string }) {
+export function ScorePlayback({ xml, initialMode }: { xml: string; initialMode?: "wait" }) {
   const parsed = useMemo(() => parseNotes(xml), [xml]);
   const [tempo, setTempo] = useState(80);
   const [hands, setHands] = useState<PlaybackHands>("both");
@@ -33,6 +34,7 @@ export function ScorePlayback({ xml }: { xml: string }) {
   const [instrumentId, setInstrumentId] = useInstrumentChoice();
   const [along, updateAlong] = usePlayAlongSettings();
   const rating = useLearnerRating();
+  useEffect(() => { if (initialMode === "wait") updateAlong({ mode: "wait" }); }, [initialMode, updateAlong]);
   const role = playRole(along, hands);
   const [suspended, setSuspended] = useState(false);
   const [followRequest, setFollowRequest] = useState(0);
@@ -56,6 +58,7 @@ export function ScorePlayback({ xml }: { xml: string }) {
   };
   const locked = playing || busy;
   const exercise = playing ? activeExercise : null;
+  if (along.mode === "wait" && parsed.notes.length) return <WaitForMeStage xml={xml} parsed={parsed} settings={along} update={updateAlong} />;
   return <ScoreStage
     toolbar={<>
       <Button disabled={busy || !parsed.notes.length} onClick={playing ? stopAll : play}>{playing ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}{playing ? "Stop" : "Play"}</Button>

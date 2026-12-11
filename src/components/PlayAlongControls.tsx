@@ -15,32 +15,36 @@ const HANDS: { value: YourHand; label: string }[] = [{ value: "right", label: "R
 
 export function PlayAlongControls({ settings, update, locked }: Props) {
   const along = settings.mode === "along";
+  const wait = settings.mode === "wait";
+  const yours = along || wait;
   return (
     <section aria-label="Play along" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <div role="group" aria-label="Mode" className="flex gap-1">
-          <Button size="sm" variant={along ? "outline" : "secondary"} aria-pressed={!along} disabled={locked} onClick={() => update({ mode: "watch" })}>Watch</Button>
+          <Button size="sm" variant={!yours ? "secondary" : "outline"} aria-pressed={!yours} disabled={locked} onClick={() => update({ mode: "watch" })}>Watch</Button>
           <Button size="sm" variant={along ? "secondary" : "outline"} aria-pressed={along} disabled={locked} onClick={() => update({ mode: "along" })}>Play along</Button>
+          <Button size="sm" variant={wait ? "secondary" : "outline"} aria-pressed={wait} disabled={locked} onClick={() => update({ mode: "wait" })}>Wait for me</Button>
         </div>
-        {along && <>
+        {yours && <>
           <div role="group" aria-label="Your hand" className="flex items-center gap-1.5 text-sm">
             <span className="text-muted-foreground">Your hand</span>
             {HANDS.map((h) => <Button key={h.value} size="sm" variant={settings.yourHand === h.value ? "secondary" : "outline"} aria-pressed={settings.yourHand === h.value} disabled={locked} onClick={() => update({ yourHand: h.value })}>{h.label}</Button>)}
           </div>
-          <div className="flex items-center gap-1.5 text-sm">
+          {along && <div className="flex items-center gap-1.5 text-sm">
             <Label htmlFor="count-in" className="text-muted-foreground">Count-in</Label>
             <select id="count-in" className="rounded border bg-background px-1.5 py-1" value={settings.countInBars} disabled={locked} onChange={(e) => update({ countInBars: Number(e.target.value) as 0 | 1 | 2 })}>
               <option value={0}>Off</option><option value={1}>1 bar</option><option value={2}>2 bars</option>
             </select>
-          </div>
+          </div>}
         </>}
-        <div className="ml-auto flex items-center gap-2 text-sm">
+        {!wait && <div className="ml-auto flex items-center gap-2 text-sm">
           <Switch id="show-roll" checked={settings.showRoll} onCheckedChange={(v) => update({ showRoll: v })} />
           <Label htmlFor="show-roll">Falling notes</Label>
-        </div>
+        </div>}
       </div>
       {along && <p className="text-xs text-muted-foreground">{settings.yourHand === "both" ? "You play both hands. Only the click is heard." : `You play the ${settings.yourHand} hand. The ${settings.yourHand === "right" ? "left" : "right"} hand plays for you.`}</p>}
-      {settings.showRoll && (
+      {wait && <p className="text-xs text-muted-foreground">{settings.yourHand === "both" ? "You play both hands." : `You play the ${settings.yourHand} hand.`} The music waits until you hold the right notes. Nothing plays by itself.</p>}
+      {settings.showRoll && !wait && (
         <details className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">View settings</summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">

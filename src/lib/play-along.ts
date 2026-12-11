@@ -1,7 +1,8 @@
 // Settings and rules for the falling-notes view and Play along mode. Pure: no React, no storage, no audio.
 import type { PlaybackHands } from "@/lib/music";
 
-export type PlayAlongMode = "watch" | "along";
+/** watch: the app plays. along: the app plays the other hand in time with you. wait: the music waits until you play the right notes. */
+export type PlayAlongMode = "watch" | "along" | "wait";
 export type YourHand = "right" | "left" | "both";
 
 export type PlayAlongSettings = {
@@ -14,13 +15,15 @@ export type PlayAlongSettings = {
   /** Shifts the picture against the sound to cover display and audio delay, in milliseconds. */
   syncMs: number;
   showRoll: boolean;
+  /** Wait for me: accept the right note in any octave. */
+  ignoreOctave: boolean;
 };
 
 export const PLAY_ALONG_STORAGE_KEY = "grshwin.playAlong";
 export const LOOK_AHEAD_RANGE = { min: 2, max: 8 } as const;
 export const SYNC_RANGE = { min: -300, max: 300 } as const;
 
-export const DEFAULT_PLAY_ALONG: PlayAlongSettings = { mode: "watch", yourHand: "right", countInBars: 1, lookAhead: 4, syncMs: 0, showRoll: true };
+export const DEFAULT_PLAY_ALONG: PlayAlongSettings = { mode: "watch", yourHand: "right", countInBars: 1, lookAhead: 4, syncMs: 0, showRoll: true, ignoreOctave: false };
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
@@ -31,12 +34,13 @@ export function parsePlayAlongSettings(raw: unknown): PlayAlongSettings {
   const d = DEFAULT_PLAY_ALONG;
   const count = Math.round(num(o["countInBars"], d.countInBars));
   return {
-    mode: o["mode"] === "along" || o["mode"] === "watch" ? o["mode"] : d.mode,
+    mode: o["mode"] === "along" || o["mode"] === "watch" || o["mode"] === "wait" ? o["mode"] : d.mode,
     yourHand: o["yourHand"] === "right" || o["yourHand"] === "left" || o["yourHand"] === "both" ? o["yourHand"] : d.yourHand,
     countInBars: count <= 0 ? 0 : count >= 2 ? 2 : 1,
     lookAhead: clamp(num(o["lookAhead"], d.lookAhead), LOOK_AHEAD_RANGE.min, LOOK_AHEAD_RANGE.max),
     syncMs: Math.round(clamp(num(o["syncMs"], d.syncMs), SYNC_RANGE.min, SYNC_RANGE.max)),
     showRoll: typeof o["showRoll"] === "boolean" ? o["showRoll"] : d.showRoll,
+    ignoreOctave: typeof o["ignoreOctave"] === "boolean" ? o["ignoreOctave"] : d.ignoreOctave,
   };
 }
 
@@ -51,9 +55,12 @@ export type PlayRole = {
 /**
  * Watch: the app plays what the existing Hands control selects, with no count-in, everything bright.
  * Play along: the app plays the hand(s) you are NOT playing, and counts you in.
+ * Wait for me: the app plays nothing and the music follows you (see src/lib/follow-along.ts).
  */
 export function playRole(settings: PlayAlongSettings, watchHands: PlaybackHands): PlayRole {
   if (settings.mode === "watch") return { audible: watchHands, countInBars: 0, yourStaffs: null };
+  // Wait for me has no clock: nothing is scheduled, so there is no count-in and nothing plays by itself.
+  if (settings.mode === "wait") return { audible: "none", countInBars: 0, yourStaffs: new Set(settings.yourHand === "both" ? [1, 2] : [settings.yourHand === "right" ? 1 : 2]) };
   const audible = settings.yourHand === "right" ? "left" : settings.yourHand === "left" ? "right" : "none";
   const yourStaffs = new Set(settings.yourHand === "both" ? [1, 2] : [settings.yourHand === "right" ? 1 : 2]);
   return { audible, countInBars: settings.countInBars, yourStaffs };

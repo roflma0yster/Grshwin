@@ -18,12 +18,14 @@ import { useLearnerRating } from "@/hooks/use-learner-rating";
 import { FallingNotes } from "@/components/FallingNotes";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
 import { PracticeForPiece } from "@/components/PracticeForPiece";
+import { WaitForMeStage } from "@/components/WaitForMeStage";
 import { playRole } from "@/lib/play-along";
 import type { PracticeRecommendation } from "@/lib/technique-practice";
 import { InstrumentSelect, useInstrumentChoice } from "@/components/InstrumentSelect";
 
 export const Route = createFileRoute("/_authenticated/piece/$id")({
   head: () => pageHead("Piece player — Grshwin", "Practice a piece with tempo, looping and metronome."),
+  validateSearch: (search: Record<string, unknown>): { mode?: "wait" } => (search["mode"] === "wait" ? { mode: "wait" } : {}),
   component: PiecePlayer,
 });
 
@@ -31,6 +33,7 @@ type Hands = "both" | "right" | "left";
 
 function PiecePlayer() {
   const { id } = Route.useParams();
+  const { mode: requestedMode } = Route.useSearch();
   const { data: piece } = useQuery({
     queryKey: ["piece", id],
     queryFn: async () => {
@@ -71,6 +74,8 @@ function PiecePlayer() {
   const [instrumentId, setInstrumentId] = useInstrumentChoice();
   const [along, updateAlong] = usePlayAlongSettings();
   const rating = useLearnerRating();
+  // "Play along" on a Library card opens this player already in Wait for me.
+  useEffect(() => { if (requestedMode === "wait") updateAlong({ mode: "wait" }); }, [requestedMode, updateAlong]);
   const role = playRole(along, hands);
   const { playing, busy, current, activeInstrument, play: startPlayback, playScore, stop, position } = usePlayback(parsed, {
     onBar: () => setFollowRequest((value) => value + 1),
@@ -106,7 +111,7 @@ function PiecePlayer() {
         </p>
       )}
 
-      <ScoreStage
+      {along.mode === "wait" && xml && parsed ? <WaitForMeStage xml={xml} parsed={parsed} settings={along} update={updateAlong} /> : <ScoreStage
         toolbar={<>
           <Button size="lg" onClick={playing ? stopAll : play} disabled={!parsed || busy}>
             {playing ? <><Square className="h-4 w-4" /> Stop</> : <><Play className="h-4 w-4" /> Play</>}
@@ -148,7 +153,7 @@ function PiecePlayer() {
         </>}
         sheet={xml ? <SheetMusic xml={xml} zoom={1.2} activeBar={exercise ? null : current} follow={playing && !exercise && autoScroll && !suspended} followRequest={followRequest} onManualScroll={() => { if (playing && !exercise) setSuspended((value) => followSuspended(value, "manual")); }} /> : <p className="p-4 text-muted-foreground">Loading score…</p>}
         roll={along.showRoll ? <FallingNotes parsed={exercise ? exercise.exercise.score : parsed} loop={exercise ? false : loop} from={exercise ? 1 : from} to={exercise ? exercise.exercise.score.measureStarts.length - 1 : to} tempo={exercise ? exercise.exercise.tempo : tempo} playing={playing} getPosition={position} settings={along} role={exercise ? { ...role, yourStaffs: null } : role} bar={current} /> : null}
-      />
+      />}
       <p className="mt-4 text-xs text-muted-foreground">{piece.license}{piece.source_url && <> · <a className="underline" href={piece.source_url} target="_blank" rel="noreferrer">Source</a></>}</p>
     </>
   );
