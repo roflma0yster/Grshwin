@@ -19,13 +19,16 @@ export type PlayAlongSettings = {
   ignoreOctave: boolean;
   /** Wait for me: sound the notes played on a MIDI keyboard through the app (off if the keyboard has its own speakers). */
   liveSound: boolean;
+  /** Wait for me: what is listened to. Only the choice is remembered; the microphone always waits for the Start listening button. */
+  input: PlayInput;
 };
+export type PlayInput = "midi" | "mic";
 
 export const PLAY_ALONG_STORAGE_KEY = "grshwin.playAlong";
 export const LOOK_AHEAD_RANGE = { min: 2, max: 8 } as const;
 export const SYNC_RANGE = { min: -300, max: 300 } as const;
 
-export const DEFAULT_PLAY_ALONG: PlayAlongSettings = { mode: "watch", yourHand: "right", countInBars: 1, lookAhead: 4, syncMs: 0, showRoll: true, ignoreOctave: false, liveSound: true };
+export const DEFAULT_PLAY_ALONG: PlayAlongSettings = { mode: "watch", yourHand: "right", countInBars: 1, lookAhead: 4, syncMs: 0, showRoll: true, ignoreOctave: false, liveSound: true, input: "midi" };
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
@@ -44,6 +47,7 @@ export function parsePlayAlongSettings(raw: unknown): PlayAlongSettings {
     showRoll: typeof o["showRoll"] === "boolean" ? o["showRoll"] : d.showRoll,
     ignoreOctave: typeof o["ignoreOctave"] === "boolean" ? o["ignoreOctave"] : d.ignoreOctave,
     liveSound: typeof o["liveSound"] === "boolean" ? o["liveSound"] : d.liveSound,
+    input: o["input"] === "mic" || o["input"] === "midi" ? o["input"] : d.input,
   };
 }
 

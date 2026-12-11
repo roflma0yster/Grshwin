@@ -91,7 +91,12 @@ export type FollowState = {
 export type FollowAction =
   | { type: "on"; midi: number }
   | { type: "off"; midi: number }
-  | { type: "restart"; index?: number };
+  | { type: "restart"; index?: number }
+  /** The microphone heard step `index` played. Ignored if the position has moved on. Never counts a mistake. */
+  | { type: "heard"; index: number }
+  /** Move one step on or back (microphone mode, where nothing says a note was wrong). */
+  | { type: "skip" }
+  | { type: "back" };
 
 export type FollowContext = { steps: readonly Step[] } & MatchOptions;
 
@@ -110,6 +115,12 @@ export function effectiveHeld(state: FollowState): Set<number> {
 export function followReducer(state: FollowState, action: FollowAction, context: FollowContext): FollowState {
   const { steps } = context;
   if (action.type === "restart") return initialFollowState(Math.max(0, Math.min(action.index ?? 0, steps.length)));
+  if (action.type === "heard") {
+    if (action.index !== state.index || state.index >= steps.length) return state;
+    return { ...state, index: state.index + 1, carried: new Set(state.held), dirty: false, cleanSteps: state.cleanSteps + (state.dirty ? 0 : 1) };
+  }
+  if (action.type === "skip") return state.index >= steps.length ? state : { ...state, index: state.index + 1, carried: new Set(state.held), dirty: false };
+  if (action.type === "back") return state.index <= 0 ? state : { ...state, index: Math.min(state.index, steps.length) - 1, carried: new Set(state.held), dirty: false };
   const step = steps[state.index];
   const held = new Set(state.held);
   let carried = state.carried;
