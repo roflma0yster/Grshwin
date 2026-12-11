@@ -86,6 +86,7 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
   const rangeSpan = Math.max(0, (parsed.measureStarts[to] ?? rangeStart) - rangeStart);
   const rollBeat = finished ? Math.max(0, rangeSpan - 0.01) : step ? Math.max(0, step.beat - rangeStart) : 0;
   const getRollPosition = useEasedPosition(rollBeat);
+  const showRoll = settings.showRoll && steps.length > 0;
   const rollSettings = useMemo(() => ({ ...settings, syncMs: 0 }), [settings]);
 
   useEffect(() => { if (finished && loop && steps.length) restart(0); }, [finished, loop, steps.length, restart]);
@@ -146,13 +147,13 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
           <p role="status" className="text-sm"><span className="text-muted-foreground">Play </span><b>{step.midis.map(noteLabel).join(" + ")}</b>
             <span className="text-muted-foreground"> — the music waits for you{step.midis.length > 1 ? `. Held ${[...statuses.values()].filter((s) => s === "held").length} of ${step.midis.length}` : ""}</span></p>
         )}
-      {settings.showRoll && steps.length > 0 && (
-        <div className="min-h-0 flex-[3]">
-          <FallingNotes parsed={parsed} loop from={from} to={to} tempo={80} playing={!finished} getPosition={getRollPosition} settings={rollSettings} role={role} bar={bar} />
-        </div>
-      )}
-      <div className={settings.showRoll && steps.length > 0 ? "h-24 shrink-0" : "min-h-0 flex-1"}><StepKeyboard lowest={lowest} highest={highest} statuses={statuses} onPress={pressOnScreen} onRelease={releaseOnScreen} /></div>
-      <p className="text-xs text-muted-foreground">Needed keys show a dot, correct keys turn green, and a wrong key shows a cross. The music will not move until only the right notes are down. Turn “Falling notes” off in Options for a bigger piano.</p>
+      {/* One keyboard only: the roll's own when the falling notes are on, otherwise the button piano. */}
+      <div className="min-h-0 flex-1">
+        {showRoll
+          ? <FallingNotes parsed={parsed} loop from={from} to={to} tempo={80} playing={steps.length > 0} getPosition={getRollPosition} settings={rollSettings} role={role} bar={bar} keyStatuses={statuses} keyboardShare={0.3} onKeyDown={pressOnScreen} onKeyUp={releaseOnScreen} />
+          : <StepKeyboard lowest={lowest} highest={highest} statuses={statuses} onPress={pressOnScreen} onRelease={releaseOnScreen} />}
+      </div>
+      <p className="text-xs text-muted-foreground">Keys you still need show a dot, correct keys turn green with a tick, and a wrong key shows a cross. The music will not move until only the right notes are down. Turn “Falling notes” off in Options for a bigger piano.</p>
     </div>
   );
 
