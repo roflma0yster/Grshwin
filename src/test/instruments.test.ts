@@ -32,8 +32,8 @@ describe("instrument registry", () => {
 // A stand-in for Tone that records every node an instrument creates, so we can check
 // each voice plays and that dispose() frees everything it built (including filters).
 function fakeTone() {
-  const nodes: { disposed: boolean; played: number; options: unknown }[] = [];
-  const track = (options: unknown) => { const n = { disposed: false, played: 0, options }; nodes.push(n); return n; };
+  const nodes: { disposed: boolean; played: number; held: number; options: unknown }[] = [];
+  const track = (options: unknown) => { const n = { disposed: false, played: 0, held: 0, options }; nodes.push(n); return n; };
   class PolySynth {
     node: ReturnType<typeof track>;
     volume = { value: 0 };
@@ -41,6 +41,8 @@ function fakeTone() {
     toDestination() { return this; }
     connect() { return this; }
     triggerAttackRelease() { this.node.played++; }
+    triggerAttack() { this.node.played++; this.node.held++; }
+    triggerRelease() { this.node.held--; }
     dispose() { this.node.disposed = true; }
   }
   class Filter {
@@ -62,6 +64,18 @@ describe("instrument voices", () => {
       voice.triggerAttackRelease("C4", 0.5, 0);
       expect(nodes.some((n) => n.played > 0)).toBe(true);
       expect(nodes.every((n) => !n.disposed)).toBe(true);
+      voice.dispose();
+      expect(nodes.every((n) => n.disposed)).toBe(true);
+    });
+  }
+  for (const instrument of INSTRUMENTS) {
+    it(`${instrument.label} holds a live note until it is released`, () => {
+      const { Tone, nodes } = fakeTone();
+      const voice = instrument.create(Tone);
+      voice.triggerAttack("C4", 0.7);
+      expect(nodes.some((n) => n.held === 1)).toBe(true);
+      voice.triggerRelease("C4");
+      expect(nodes.every((n) => n.held === 0)).toBe(true);
       voice.dispose();
       expect(nodes.every((n) => n.disposed)).toBe(true);
     });
