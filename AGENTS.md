@@ -44,3 +44,4 @@
 - Boundary comparisons on times and ratios allow for floating-point noise (a small epsilon), and test fixtures pick notes by integer beat number, never by comparing floating-point times as strings.
 
 - Coaching comments on the waveforms are derived from the saved findings by `src/lib/comment-timeline.ts` and drawn by `CommentTimeline`; they add no data and are never stored separately. Marker times are offsets from the analysed start, so add the recording's `start` to place them.
+- The Library page is three collapsible sections (All pieces first, then Recommended, then Your scores); open/closed is remembered per device (`src/lib/library-sections.ts`), and "More like this" always reopens Recommended. Each uploaded score has a "What you'll learn" panel built in the browser from `detectTechniques` (`src/lib/score-learning.ts`): it downloads and analyses the score only when opened, names only skills from the taxonomy table, and never writes skill tags.
