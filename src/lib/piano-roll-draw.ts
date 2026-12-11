@@ -60,13 +60,21 @@ export type RollFrame = {
   /** Staffs (hands) the player plays, drawn bright. null means everything is bright (Watch mode). */
   yourStaffs: ReadonlySet<number> | null;
   reducedMotion: boolean;
+  /** Share of the height given to the keyboard (default 0.2). Wait for me uses more, since the keys are also played on. */
+  keyboardShare?: number;
+  /** Keys to mark: still needed, held correctly, or wrong (Wait for me). Colour is never the only cue: a dot or a cross is drawn too. */
+  keyStatuses?: ReadonlyMap<number, KeyMark>;
 };
 
-export function rollLayout(width: number, height: number, visibleWhite: number) {
+export type KeyMark = "needed" | "held" | "wrong";
+const MARK_WHITE: Record<KeyMark, string> = { needed: "#ffd2a3", held: "#86e3ad", wrong: "#f19a94" };
+const MARK_BLACK: Record<KeyMark, string> = { needed: "#c96a2b", held: "#1f8a4c", wrong: "#b03a32" };
+
+export function rollLayout(width: number, height: number, visibleWhite: number, keyboardShare = 0.2) {
   const gutter = Math.max(40, Math.min(64, width * 0.055));
   const pad = 10;
   const whiteW = (width - gutter - pad) / Math.max(1, visibleWhite);
-  const kbTop = Math.round(height * 0.8);
+  const kbTop = Math.round(height * (1 - Math.max(0.1, Math.min(0.5, keyboardShare))));
   return { gutter, pad, whiteW, blackW: whiteW * 0.6, kbTop, kbH: height - kbTop, strikeY: kbTop - 6 };
 }
 
@@ -133,12 +141,44 @@ function drawGem(ctx: CanvasRenderingContext2D, staff: number, cx: number, cy: n
   ctx.restore();
 }
 
+/** A dot for a key you still need, a tick for one held correctly, a cross for a wrong one. */
+function drawKeyMark(ctx: CanvasRenderingContext2D, mark: KeyMark, cx: number, cy: number, r: number, colour: string) {
+  ctx.save(); ctx.strokeStyle = colour; ctx.fillStyle = colour; ctx.lineWidth = Math.max(1.5, r * 0.35); ctx.lineCap = "round";
+  ctx.beginPath();
+  if (mark === "needed") { ctx.arc(cx, cy, r * 0.7, 0, Math.PI * 2); ctx.fill(); }
+  else if (mark === "held") { ctx.moveTo(cx - r * 0.7, cy); ctx.lineTo(cx - r * 0.15, cy + r * 0.55); ctx.lineTo(cx + r * 0.8, cy - r * 0.6); ctx.stroke(); }
+  else { ctx.moveTo(cx - r * 0.6, cy - r * 0.6); ctx.lineTo(cx + r * 0.6, cy + r * 0.6); ctx.moveTo(cx + r * 0.6, cy - r * 0.6); ctx.lineTo(cx - r * 0.6, cy + r * 0.6); ctx.stroke(); }
+  ctx.restore();
+}
+
+/**
+ * Which key is under a point on the roll's keyboard (canvas pixels, CSS units), or null. Black keys sit on top of
+ * the white ones, so they are tested first. Uses the same layout as drawRoll, so a click lands where the key is drawn.
+ */
+export function keyAtPoint(m: RollModel, f: { width: number; height: number; whiteCapacity: number; windowStart: number; keyboardShare?: number }, x: number, y: number): number | null {
+  const visibleWhite = Math.min(m.totalWhite, f.whiteCapacity);
+  const L = rollLayout(f.width, f.height, visibleWhite, f.keyboardShare);
+  if (y < L.kbTop || y > f.height || x < L.gutter || x > f.width - L.pad) return null;
+  const keys = m.keys.filter((k) => k.x + k.width > f.windowStart - 0.5 && k.x < f.windowStart + visibleWhite + 0.5);
+  for (const k of keys) {
+    if (!k.black) continue;
+    const cx = L.gutter + (k.x - f.windowStart + k.width / 2) * L.whiteW;
+    if (Math.abs(x - cx) <= L.blackW / 2 && y <= L.kbTop + 2 + L.kbH * 0.62) return k.midi;
+  }
+  for (const k of keys) {
+    if (k.black) continue;
+    const x0 = L.gutter + (k.x - f.windowStart) * L.whiteW;
+    if (x >= x0 && x < x0 + L.whiteW) return k.midi;
+  }
+  return null;
+}
+
 /** Beats of a hit flash, and the shortest time a key stays lit. */
 const FLASH_BEATS = 0.3;
 
 export function drawRoll(ctx: CanvasRenderingContext2D, m: RollModel, f: RollFrame): void {
   const visibleWhite = Math.min(m.totalWhite, f.whiteCapacity);
-  const L = rollLayout(f.width, f.height, visibleWhite);
+  const L = rollLayout(f.width, f.height, visibleWhite, f.keyboardShare);
   const pos = f.position, look = Math.max(1, f.lookAhead);
   const laneX = (k: KeyInfo) => L.gutter + (k.x - f.windowStart + k.width / 2) * L.whiteW;
   const laneW = (k: KeyInfo) => (k.black ? 0.78 : 0.94) * L.whiteW;
@@ -265,17 +305,23 @@ export function drawRoll(ctx: CanvasRenderingContext2D, m: RollModel, f: RollFra
     if (k.black) continue;
     const x = L.gutter + (k.x - f.windowStart) * L.whiteW, staff = pos >= 0 ? down.get(k.midi) : undefined;
     const g = ctx.createLinearGradient(0, L.kbTop, 0, f.height);
-    if (staff !== undefined) { g.addColorStop(0, colourOf(staff)); g.addColorStop(1, mix(colourOf(staff), 0.55, "white")); }
+    const mark = f.keyStatuses?.get(k.midi);
+    if (mark) { g.addColorStop(0, MARK_WHITE[mark]); g.addColorStop(1, mix(MARK_WHITE[mark], 0.15, "black")); }
+    else if (staff !== undefined) { g.addColorStop(0, colourOf(staff)); g.addColorStop(1, mix(colourOf(staff), 0.55, "white")); }
     else { g.addColorStop(0, "#f4efe9"); g.addColorStop(1, "#cfc7be"); }
     ctx.fillStyle = g; roundedRect(ctx, x + 1, L.kbTop + 2, L.whiteW - 2, L.kbH - 4, 4); ctx.fill();
+    if (mark) drawKeyMark(ctx, mark, x + L.whiteW / 2, f.height - Math.max(10, L.kbH * 0.2), Math.min(7, L.whiteW * 0.28), "#2a1a10");
     if (k.midi % 12 === 0 && L.whiteW >= 18) { ctx.fillStyle = "rgba(40,30,25,.6)"; ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillText("C", x + L.whiteW / 2, f.height - 8); }
   }
   for (const k of visibleKeys) {
     if (!k.black) continue;
     const staff = pos >= 0 ? down.get(k.midi) : undefined, cx = laneX(k), g = ctx.createLinearGradient(0, L.kbTop, 0, L.kbTop + L.kbH * 0.62);
-    if (staff !== undefined) { g.addColorStop(0, mix(colourOf(staff), 0.2, "black")); g.addColorStop(1, colourOf(staff)); }
+    const mark = f.keyStatuses?.get(k.midi);
+    if (mark) { g.addColorStop(0, mix(MARK_BLACK[mark], 0.25, "black")); g.addColorStop(1, MARK_BLACK[mark]); }
+    else if (staff !== undefined) { g.addColorStop(0, mix(colourOf(staff), 0.2, "black")); g.addColorStop(1, colourOf(staff)); }
     else { g.addColorStop(0, "#2a2420"); g.addColorStop(1, "#0d0a09"); }
     ctx.fillStyle = g; roundedRect(ctx, cx - L.blackW / 2, L.kbTop + 2, L.blackW, L.kbH * 0.62, 3); ctx.fill();
+    if (mark) drawKeyMark(ctx, mark, cx, L.kbTop + 2 + L.kbH * 0.62 * 0.72, Math.min(6, L.blackW * 0.3), "#fff");
   }
   ctx.restore();
 
