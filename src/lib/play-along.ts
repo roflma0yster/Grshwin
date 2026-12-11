@@ -47,6 +47,18 @@ export function parsePlayAlongSettings(raw: unknown): PlayAlongSettings {
   };
 }
 
+/**
+ * Wait for me is chosen per visit (the Library's Play along button, or the mode switch), never remembered, so opening
+ * a piece normally always gives back the Watch player (or Play along if that was the last saved choice).
+ */
+export function settingsToStore(next: PlayAlongSettings, storedMode: PlayAlongMode): PlayAlongSettings {
+  return next.mode === "wait" ? { ...next, mode: storedMode === "wait" ? "watch" : storedMode } : next;
+}
+export function settingsFromStorage(raw: unknown): PlayAlongSettings {
+  const settings = parsePlayAlongSettings(raw);
+  return settings.mode === "wait" ? { ...settings, mode: "watch" } : settings;
+}
+
 export type PlayRole = {
   /** What the app plays aloud. "none" means only the click. */
   audible: PlaybackHands | "none";

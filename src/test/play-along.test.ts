@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PLAY_ALONG, LOOK_AHEAD_RANGE, SYNC_RANGE, countInBeats, countInNumber, parsePlayAlongSettings, playRole, syncBeats, typicalBarBeats } from "@/lib/play-along";
+import { settingsFromStorage, settingsToStore, DEFAULT_PLAY_ALONG, LOOK_AHEAD_RANGE, SYNC_RANGE, countInBeats, countInNumber, parsePlayAlongSettings, playRole, syncBeats, typicalBarBeats } from "@/lib/play-along";
 
 describe("saved settings", () => {
   it("uses the defaults for missing, wrong or corrupt values", () => {
@@ -40,6 +40,26 @@ describe("wait for me", () => {
     expect(playRole(wait("right"), "both")).toEqual({ audible: "none", countInBars: 0, yourStaffs: new Set([1]) });
     expect(playRole(wait("left"), "both").yourStaffs).toEqual(new Set([2]));
     expect(playRole(wait("both"), "right").yourStaffs).toEqual(new Set([1, 2]));
+  });
+});
+
+describe("Wait for me is per visit", () => {
+  const wait = { ...DEFAULT_PLAY_ALONG, mode: "wait" as const, yourHand: "left" as const };
+  it("is never stored: the last remembered mode is kept instead, other settings are still saved", () => {
+    expect(settingsToStore(wait, "watch")).toEqual({ ...wait, mode: "watch" });
+    expect(settingsToStore(wait, "along").mode).toBe("along");
+    expect(settingsToStore(wait, "wait").mode).toBe("watch");
+    expect(settingsToStore(wait, "watch").yourHand).toBe("left");
+  });
+  it("leaves Watch and Play along exactly as they were", () => {
+    const along = { ...DEFAULT_PLAY_ALONG, mode: "along" as const };
+    expect(settingsToStore(along, "watch")).toEqual(along);
+    expect(settingsToStore(DEFAULT_PLAY_ALONG, "along")).toEqual(DEFAULT_PLAY_ALONG);
+  });
+  it("opens as Watch if a stored value says wait", () => {
+    expect(settingsFromStorage({ mode: "wait", yourHand: "both" })).toMatchObject({ mode: "watch", yourHand: "both" });
+    expect(settingsFromStorage({ mode: "along" }).mode).toBe("along");
+    expect(settingsFromStorage("junk")).toEqual(DEFAULT_PLAY_ALONG);
   });
 });
 

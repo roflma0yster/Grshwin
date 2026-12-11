@@ -108,6 +108,7 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
     {midiConnected
       ? <p className="flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-sm text-emerald-800"><span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />{midi.deviceName} connected</p>
       : <Button variant="outline" size="sm" disabled={midi.status === "connecting"} onClick={() => { void live.warmUp(); void midi.connect(); }}><Cable className="h-4 w-4" />Connect MIDI</Button>}
+    <Button variant="outline" size="sm" onClick={() => update({ mode: "watch" })}>Back to Watch player</Button>
     {suspended && !finished && <Button variant="outline" size="sm" onClick={() => { setSuspended((v) => followSuspended(v, "resume")); setFollowRequest((n) => n + 1); }}><LocateFixed className="h-4 w-4" />Resume auto-scroll</Button>}
   </>;
 
