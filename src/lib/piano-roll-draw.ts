@@ -53,9 +53,9 @@ export type RollFrame = {
   position: number;
   /** How many beats ahead the roll shows. */
   lookAhead: number;
-  /** First visible white key, in white-key units (fractional while scrolling). */
+  /** First visible white key, derived from the animated keyboard zoom. */
   windowStart: number;
-  /** How many white keys fit across the roll. */
+  /** How many white keys the current zoom shows across the roll. */
   whiteCapacity: number;
   /** Staffs (hands) the player plays, drawn bright. null means everything is bright (Watch mode). */
   yourStaffs: ReadonlySet<number> | null;

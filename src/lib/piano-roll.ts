@@ -39,7 +39,7 @@ export function buildKeyboard(low: number, high: number): KeyInfo[] {
   return keys;
 }
 
-export function keyboardWhiteKeys(keys: KeyInfo[]): number {
+export function keyboardWhiteKeys(keys: readonly KeyInfo[]): number {
   return keys.reduce((count, key) => count + (key.black ? 0 : 1), 0);
 }
 
@@ -200,27 +200,10 @@ export function soundingKeys(notes: readonly RollNote[], position: number, maxDu
   return out;
 }
 
-export const MIN_LANE_PX = 26;
-
-/** How many white keys fit across `widthPx` without lanes getting narrower than MIN_LANE_PX. */
-export function laneCapacity(widthPx: number, minLane = MIN_LANE_PX): number {
-  return Math.max(8, Math.floor(widthPx / minLane));
-}
-
 /** Centre of a key in white-key units, or null if the key is outside the keyboard. */
 export function keyCentre(keys: readonly KeyInfo[], midi: number): number | null {
   const key = keys.find((k) => k.midi === midi);
   return key ? key.x + key.width / 2 : null;
-}
-
-/**
- * Where a narrow-screen keyboard window starts (in white-key units, fractional so it can scroll smoothly).
- * If everything fits, the window starts at 0 and shows the whole keyboard.
- */
-export function windowStartFor(totalWhite: number, capacity: number, focusWhite: number | null): number {
-  if (capacity >= totalWhite) return 0;
-  const centre = focusWhite ?? totalWhite / 2;
-  return Math.max(0, Math.min(totalWhite - capacity, centre - capacity / 2));
 }
 
 /** The pitches of notes just played or arriving within `horizon` beats, optionally for some hands only. */
@@ -237,30 +220,39 @@ export function focusSpan(notes: readonly RollNote[], position: number, horizon:
   return high < low ? null : { low, high };
 }
 
+export const MIN_VISIBLE_WHITE_KEYS = 14; // two octaves
+export const KEYBOARD_PADDING_WHITE = 1.5;
+
+export type KeyboardZoom = { centre: number; visibleWhite: number };
+
 /**
- * Where the narrow-screen keyboard window should be centred, in white-key units (null = no preference).
- * It follows `yourStaffs` when given. If the notes it must show are wider than the window, it looks
- * at fewer upcoming beats; if they still do not fit, it follows the right hand, then the earliest note.
+ * A keyboard zoom centred on every note currently falling, with room around the outer keys.
+ * The width grows for wide passages and shrinks for close ones; it is never a fixed-width pan.
+ * Returns null during a silent gap so the caller can hold the previous zoom.
  */
-export function focusCentre(keys: readonly KeyInfo[], notes: readonly RollNote[], position: number, lookAhead: number, maxDuration: number, capacity: number, yourStaffs?: ReadonlySet<number> | null): number | null {
-  const centreOf = (span: { low: number; high: number }) => {
-    const lo = keyCentre(keys, span.low), hi = keyCentre(keys, span.high);
-    return lo === null || hi === null ? null : { centre: (lo + hi) / 2, width: hi - lo + 1 };
-  };
-  const tryStaffs = (staffs: ReadonlySet<number> | undefined) => {
-    for (let horizon = lookAhead * 0.5; horizon >= 0.5; horizon /= 2) {
-      const span = focusSpan(notes, position, horizon, maxDuration, staffs);
-      const fit = span && centreOf(span);
-      if (fit && fit.width <= capacity) return fit.centre;
-    }
-    return undefined;
-  };
-  const own = yourStaffs ?? undefined;
-  const fitted = tryStaffs(own) ?? (own && own.size > 1 ? tryStaffs(new Set([1])) : undefined) ?? (own ? undefined : tryStaffs(new Set([1])));
-  if (fitted !== undefined) return fitted;
-  const nearest = focusSpan(notes, position, 0.5, maxDuration, own ?? new Set([1])) ?? focusSpan(notes, position, lookAhead, maxDuration);
-  const c = nearest && keyCentre(keys, nearest.low);
-  return c ?? null;
+export function keyboardZoom(keys: readonly KeyInfo[], notes: readonly RollNote[], position: number, lookAhead: number, maxDuration: number, current?: KeyboardZoom | null): KeyboardZoom | null {
+  const totalWhite = keyboardWhiteKeys(keys);
+  if (!totalWhite) return null;
+  const span = focusSpan(notes, position, lookAhead, maxDuration);
+  if (!span) return null;
+  const low = keyCentre(keys, span.low), high = keyCentre(keys, span.high);
+  if (low === null || high === null) return null;
+  const spanWidth = high - low + 1 + KEYBOARD_PADDING_WHITE * 2;
+  const idealWidth = Math.min(totalWhite, Math.max(MIN_VISIBLE_WHITE_KEYS, spanWidth));
+  const focus = (low + high) / 2;
+  const centred = (visibleWhite: number, at: number): KeyboardZoom => ({
+    visibleWhite,
+    centre: Math.max(visibleWhite / 2, Math.min(totalWhite - visibleWhite / 2, at)),
+  });
+  if (!current) return centred(idealWidth, focus);
+  if (idealWidth < current.visibleWhite - 0.01) return centred(idealWidth, focus); // zoom back in for a narrower passage
+
+  // Notes that already fit must not steer the keyboard sideways at a fixed zoom. If one falls
+  // outside, grow around the current centre instead; only a zoom-in chooses a new centre.
+  const halfWidth = Math.max(Math.abs(low - current.centre), Math.abs(high - current.centre)) + 0.5 + KEYBOARD_PADDING_WHITE;
+  const neededWidth = Math.min(totalWhite, halfWidth * 2);
+  if (neededWidth > current.visibleWhite + 0.01) return centred(neededWidth, current.centre);
+  return current;
 }
 
 /** Exponential approach, so a scrolling keyboard window glides instead of jumping. Frame-rate independent. */

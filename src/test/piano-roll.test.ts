@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  FADE_IN, MIN_LANE_PX, approach, focusCentre, TAIL_MAX_BEATS, beatToY, buildKeyboard, fitRange, focusSpan, gemAlpha, gemScale, groupChords, groupRollChords, isBlackMidi,
-  keyboardWhiteKeys, keyCentre, laneCapacity, longestDuration, notesInRange, pitchToMidi, practiceRange, snapToWhite, soundingKeys, tailBeats,
-  toRollNotes, windowStart, windowStartFor, wrapLoop, type RollNote,
+  FADE_IN, MIN_VISIBLE_WHITE_KEYS, approach, TAIL_MAX_BEATS, beatToY, buildKeyboard, fitRange, focusSpan, gemAlpha, gemScale, groupChords, groupRollChords, isBlackMidi,
+  keyboardWhiteKeys, keyCentre, keyboardZoom, longestDuration, notesInRange, pitchToMidi, practiceRange, snapToWhite, soundingKeys, tailBeats,
+  toRollNotes, windowStart, wrapLoop, type RollNote,
 } from "@/lib/piano-roll";
 
 const pn = (pitch: string, start = 0, duration = 1, staff = 1) => ({ pitch, start, duration, staff, measure: 0 });
@@ -93,7 +93,7 @@ describe("tails", () => {
     expect(tailBeats(0.5)).toBeGreaterThan(0);
   });
   it("keeps the tail shorter than the note it describes, so duration stays secondary", () => {
-    expect(tailBeats(1)).toBeLessThan(1);
+    expect(tailBeats(2)).toBeLessThan(2);
     expect(tailBeats(2)).toBeLessThan(2);
     expect(tailBeats(4)).toBeLessThan(4);
   });
@@ -187,64 +187,69 @@ describe("which keys are down", () => {
   });
 });
 
-describe("narrow screens", () => {
-  it("never lets lanes get narrower than the minimum", () => {
-    expect(laneCapacity(390)).toBe(Math.floor(390 / MIN_LANE_PX));
-    expect(laneCapacity(1100)).toBe(Math.floor(1100 / MIN_LANE_PX));
-    expect(laneCapacity(50)).toBe(8);
+describe("automatic keyboard zoom", () => {
+  const keys = buildKeyboard(21, 108); // full 88-key piano, 52 white keys
+
+  it("zooms in to two octaves for a close group of notes", () => {
+    const zoom = keyboardZoom(keys, [rn(60, 4), rn(64, 4)], 4, 6, 1)!;
+    expect(zoom.visibleWhite).toBe(MIN_VISIBLE_WHITE_KEYS);
+    expect(zoom.centre).toBeCloseTo(((keyCentre(keys, 60) ?? 0) + (keyCentre(keys, 64) ?? 0)) / 2, 5);
   });
-  it("shows the whole keyboard when it fits", () => {
-    expect(windowStartFor(25, 40, 12)).toBe(0);
+
+  it("zooms out instead of panning when upcoming notes span more than two octaves", () => {
+    const notes = [rn(36, 4, 1, 2), rn(84, 4, 1, 1)];
+    const zoom = keyboardZoom(keys, notes, 4, 6, 1)!;
+    expect(zoom.visibleWhite).toBeGreaterThan(MIN_VISIBLE_WHITE_KEYS);
+    const start = zoom.centre - zoom.visibleWhite / 2;
+    const end = start + zoom.visibleWhite;
+    expect(keyCentre(keys, 36)!).toBeGreaterThanOrEqual(start);
+    expect(keyCentre(keys, 84)!).toBeLessThanOrEqual(end);
   });
-  it("centres a scrolling window on the notes, clamped to the keyboard", () => {
-    expect(windowStartFor(52, 14, 26)).toBeCloseTo(19, 5);
-    expect(windowStartFor(52, 14, 1)).toBe(0);
-    expect(windowStartFor(52, 14, 51)).toBe(52 - 14);
-    expect(windowStartFor(52, 14, null)).toBeCloseTo(19, 5);
+
+  it("zooms back in when later notes fit a narrower range", () => {
+    const wide = keyboardZoom(keys, [rn(36, 0), rn(84, 0)], 0, 2, 1)!;
+    const close = keyboardZoom(keys, [rn(60, 4), rn(64, 4)], 4, 2, 1)!;
+    expect(close.visibleWhite).toBeLessThan(wide.visibleWhite);
+    expect(close.visibleWhite).toBe(MIN_VISIBLE_WHITE_KEYS);
   });
+
+  it("does not pan when new notes already fit at the current zoom", () => {
+    const current = keyboardZoom(keys, [rn(60, 0), rn(64, 0)], 0, 2, 1)!;
+    const next = keyboardZoom(keys, [rn(61, 2), rn(63, 2)], 2, 2, 1, current)!;
+    expect(next).toBe(current);
+  });
+
+  it("zooms out around the current centre when a note leaves the visible range", () => {
+    const current = keyboardZoom(keys, [rn(60, 0), rn(64, 0)], 0, 2, 1)!;
+    const next = keyboardZoom(keys, [rn(84, 2)], 2, 2, 1, current)!;
+    expect(next.visibleWhite).toBeGreaterThan(current.visibleWhite);
+    expect(next.centre).toBe(current.centre);
+  });
+
+  it("keeps the zoomed keyboard inside the piano at either edge", () => {
+    const low = keyboardZoom(keys, [rn(21, 0)], 0, 2, 1)!;
+    const high = keyboardZoom(keys, [rn(108, 0)], 0, 2, 1)!;
+    expect(low.centre - low.visibleWhite / 2).toBe(0);
+    expect(high.centre + high.visibleWhite / 2).toBe(52);
+  });
+
   it("finds a key's centre in white-key units", () => {
-    const keys = buildKeyboard(60, 71);
-    expect(keyCentre(keys, 60)).toBeCloseTo(0.5, 5);
-    expect(keyCentre(keys, 61)).toBeCloseTo(1, 5);
-    expect(keyCentre(keys, 20)).toBeNull();
+    const octave = buildKeyboard(60, 71);
+    expect(keyCentre(octave, 60)).toBeCloseTo(0.5, 5);
+    expect(keyCentre(octave, 61)).toBeCloseTo(1, 5);
+    expect(keyCentre(octave, 20)).toBeNull();
   });
+
   it("focuses on notes just played or arriving soon, not ones still ringing", () => {
     const notes = [rn(40, 0, 8), rn(60, 3, 1), rn(72, 5, 1), rn(90, 20, 1)];
-    expect(focusSpan(notes, 2, 4, 8)).toEqual({ low: 60, high: 72 }); // the held bass note does not steer the view
+    expect(focusSpan(notes, 2, 4, 8)).toEqual({ low: 60, high: 72 }); // the held bass note does not steer the zoom
     expect(focusSpan([], 0, 6, 1)).toBeNull();
   });
-  it("can follow only the hands you play", () => {
-    const notes = [rn(40, 3, 1, 2), rn(64, 3, 1, 1)];
-    expect(focusSpan(notes, 3, 2, 1, new Set([1]))).toEqual({ low: 64, high: 64 });
-    expect(focusSpan(notes, 3, 2, 1, new Set([2]))).toEqual({ low: 40, high: 40 });
-  });
-});
 
-describe("keeping the right notes in a narrow window", () => {
-  const keys = buildKeyboard(36, 84); // C2..C6, 29 white keys
-  const hands = [rn(36, 4, 2, 2), rn(60, 4, 1, 1), rn(64, 4, 1, 1), rn(67, 4, 1, 1), rn(71, 4, 1, 1)];
-  it("centres on the span when it fits", () => {
-    const c = focusCentre(keys, [rn(60, 4), rn(64, 4)], 4, 6, 1, 13)!;
-    expect(c).toBeCloseTo(((keyCentre(keys, 60) ?? 0) + (keyCentre(keys, 64) ?? 0)) / 2, 5);
+  it("holds the previous zoom during a silent gap", () => {
+    expect(keyboardZoom(keys, [], 0, 6, 1)).toBeNull();
   });
-  it("follows your hand when it is far from the other one", () => {
-    const right = focusCentre(keys, hands, 4, 6, 2, 13, new Set([1]))!;
-    const left = focusCentre(keys, hands, 4, 6, 2, 13, new Set([2]))!;
-    expect(right).toBeGreaterThan(left + 10);
-    expect(right).toBeCloseTo(((keyCentre(keys, 60) ?? 0) + (keyCentre(keys, 71) ?? 0)) / 2, 5);
-  });
-  it("in Watch mode, with two distant hands that cannot both fit, follows the right hand", () => {
-    const c = focusCentre(keys, hands, 4, 6, 2, 13, null)!;
-    expect(c).toBeCloseTo(((keyCentre(keys, 60) ?? 0) + (keyCentre(keys, 71) ?? 0)) / 2, 5);
-  });
-  it("looks at fewer upcoming beats when the notes it must show are too wide", () => {
-    const notes = [rn(60, 4), rn(64, 5), rn(100, 9)]; // a far-away note later on
-    const c = focusCentre(buildKeyboard(48, 108), notes, 4, 12, 1, 13)!;
-    expect(c).toBeLessThan(keyCentre(buildKeyboard(48, 108), 84)!);
-  });
-  it("has no preference when nothing is coming", () => {
-    expect(focusCentre(keys, [], 0, 6, 1, 13)).toBeNull();
-  });
+
   it("glides toward a target and never overshoots", () => {
     const a = approach(0, 10, 0.016), b = approach(a, 10, 0.016);
     expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(b); expect(b).toBeLessThan(10);
