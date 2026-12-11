@@ -230,7 +230,7 @@ export type KeyboardZoom = { centre: number; visibleWhite: number };
  * The width grows for wide passages and shrinks for close ones; it is never a fixed-width pan.
  * Returns null during a silent gap so the caller can hold the previous zoom.
  */
-export function keyboardZoom(keys: readonly KeyInfo[], notes: readonly RollNote[], position: number, lookAhead: number, maxDuration: number, current?: KeyboardZoom | null): KeyboardZoom | null {
+export function keyboardZoom(keys: readonly KeyInfo[], notes: readonly RollNote[], position: number, lookAhead: number, maxDuration: number, current?: KeyboardZoom | null, minWidth = 0): KeyboardZoom | null {
   const totalWhite = keyboardWhiteKeys(keys);
   if (!totalWhite) return null;
   const span = focusSpan(notes, position, lookAhead, maxDuration);
@@ -238,7 +238,7 @@ export function keyboardZoom(keys: readonly KeyInfo[], notes: readonly RollNote[
   const low = keyCentre(keys, span.low), high = keyCentre(keys, span.high);
   if (low === null || high === null) return null;
   const spanWidth = high - low + 1 + KEYBOARD_PADDING_WHITE * 2;
-  const idealWidth = Math.min(totalWhite, Math.max(MIN_VISIBLE_WHITE_KEYS, spanWidth));
+  const idealWidth = Math.min(totalWhite, Math.max(MIN_VISIBLE_WHITE_KEYS, minWidth, spanWidth));
   const focus = (low + high) / 2;
   const centred = (visibleWhite: number, at: number): KeyboardZoom => ({
     visibleWhite,
@@ -255,8 +255,23 @@ export function keyboardZoom(keys: readonly KeyInfo[], notes: readonly RollNote[
   return current;
 }
 
+/**
+ * The starting zoom for a piece: wide enough for the central 80% of its notes by pitch (the lowest and
+ * highest 10% are outliers that may briefly zoom the view out). Also the narrowest the view returns to,
+ * so the keyboard doesn't keep zooming in and out between close and wide passages.
+ */
+export function baselineZoom(keys: readonly KeyInfo[], notes: readonly RollNote[], coverage = 0.8): KeyboardZoom | null {
+  const totalWhite = keyboardWhiteKeys(keys);
+  const centres = notes.map((n) => keyCentre(keys, n.midi)).filter((c): c is number => c !== null).sort((a, b) => a - b);
+  if (!totalWhite || !centres.length) return null;
+  const trim = Math.floor(centres.length * (1 - coverage) / 2 + 1e-9);
+  const low = centres[trim]!, high = centres[centres.length - 1 - trim]!;
+  const visibleWhite = Math.min(totalWhite, Math.max(MIN_VISIBLE_WHITE_KEYS, high - low + 1 + KEYBOARD_PADDING_WHITE * 2));
+  return { visibleWhite, centre: Math.max(visibleWhite / 2, Math.min(totalWhite - visibleWhite / 2, (low + high) / 2)) };
+}
+
 /** Exponential approach, so a scrolling keyboard window glides instead of jumping. Frame-rate independent. */
-export function approach(current: number, target: number, dtSeconds: number, rate = 6): number {
+export function approach(current: number, target: number, dtSeconds: number, rate = 1.8): number {
   if (!(dtSeconds > 0)) return current;
   return current + (target - current) * (1 - Math.exp(-rate * dtSeconds));
 }

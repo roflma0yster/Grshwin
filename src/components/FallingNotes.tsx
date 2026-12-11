@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedScore } from "@/hooks/use-playback";
-import { approach, keyboardZoom, wrapLoop } from "@/lib/piano-roll";
+import { approach, baselineZoom, keyboardZoom, wrapLoop } from "@/lib/piano-roll";
 import { buildRollModel, drawRoll } from "@/lib/piano-roll-draw";
 import { syncBeats, type PlayAlongSettings, type PlayRole } from "@/lib/play-along";
 
@@ -58,8 +58,9 @@ export function FallingNotes({ parsed, loop, from, to, tempo, playing, getPositi
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    zoom.current = { centre: 0, visibleWhite: 0 };
-    targetZoom.current = null;
+    const baseline = baselineZoom(model.keys, model.notes);
+    zoom.current = baseline ?? { centre: 0, visibleWhite: 0 };
+    targetZoom.current = baseline;
     let raf = 0, last = performance.now();
 
     const frame = (now: number) => {
@@ -67,7 +68,7 @@ export function FallingNotes({ parsed, loop, from, to, tempo, playing, getPositi
       const { getPosition: read, tempo: bpm, loop: looping, settings: s, role: r } = latest.current;
       const raw = read();
       const position = raw === null ? 0 : wrapLoop(raw, model.span, looping) + syncBeats(s.syncMs, bpm);
-      targetZoom.current = keyboardZoom(model.keys, model.notes, Math.max(0, position), s.lookAhead, model.maxDuration, targetZoom.current);
+      targetZoom.current = keyboardZoom(model.keys, model.notes, Math.max(0, position), s.lookAhead, model.maxDuration, targetZoom.current, baseline?.visibleWhite ?? 0) ?? targetZoom.current;
       const target = targetZoom.current;
       if (target) {
         const current = zoom.current.visibleWhite > 0 ? zoom.current : target;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FADE_IN, MIN_VISIBLE_WHITE_KEYS, approach, TAIL_MAX_BEATS, beatToY, buildKeyboard, fitRange, focusSpan, gemAlpha, gemScale, groupChords, groupRollChords, isBlackMidi,
-  keyboardWhiteKeys, keyCentre, keyboardZoom, longestDuration, notesInRange, pitchToMidi, practiceRange, snapToWhite, soundingKeys, tailBeats,
+  keyboardWhiteKeys, keyCentre, keyboardZoom, baselineZoom, longestDuration, notesInRange, pitchToMidi, practiceRange, snapToWhite, soundingKeys, tailBeats,
   toRollNotes, windowStart, wrapLoop, type RollNote,
 } from "@/lib/piano-roll";
 
@@ -231,6 +231,20 @@ describe("automatic keyboard zoom", () => {
     const high = keyboardZoom(keys, [rn(108, 0)], 0, 2, 1)!;
     expect(low.centre - low.visibleWhite / 2).toBe(0);
     expect(high.centre + high.visibleWhite / 2).toBe(52);
+  });
+
+  it("starts wide enough for the central 80% of notes, ignoring the extreme tails", () => {
+    const notes = [rn(21, 0), ...Array.from({ length: 8 }, (_, i) => rn(48 + i * 3, i)), rn(108, 9)];
+    const base = baselineZoom(keys, notes)!;
+    const start = base.centre - base.visibleWhite / 2, end = start + base.visibleWhite;
+    expect(keyCentre(keys, 48)!).toBeGreaterThanOrEqual(start);
+    expect(keyCentre(keys, 69)!).toBeLessThanOrEqual(end);
+    expect(base.visibleWhite).toBeLessThan(52);
+  });
+
+  it("never zooms in tighter than the baseline width", () => {
+    const zoom = keyboardZoom(keys, [rn(60, 4), rn(64, 4)], 4, 6, 1, null, 24)!;
+    expect(zoom.visibleWhite).toBe(24);
   });
 
   it("finds a key's centre in white-key units", () => {
