@@ -37,14 +37,14 @@ export function PlayAlongControls({ settings, update, locked }: Props) {
             </select>
           </div>}
         </>}
-        {!wait && <div className="ml-auto flex items-center gap-2 text-sm">
+        <div className="ml-auto flex items-center gap-2 text-sm">
           <Switch id="show-roll" checked={settings.showRoll} onCheckedChange={(v) => update({ showRoll: v })} />
           <Label htmlFor="show-roll">Falling notes</Label>
-        </div>}
+        </div>
       </div>
       {along && <p className="text-xs text-muted-foreground">{settings.yourHand === "both" ? "You play both hands. Only the click is heard." : `You play the ${settings.yourHand} hand. The ${settings.yourHand === "right" ? "left" : "right"} hand plays for you.`}</p>}
       {wait && <p className="text-xs text-muted-foreground">{settings.yourHand === "both" ? "You play both hands." : `You play the ${settings.yourHand} hand.`} The music waits until you hold the right notes. Nothing plays by itself.</p>}
-      {settings.showRoll && !wait && (
+      {settings.showRoll && (
         <details className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">View settings</summary>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -53,11 +53,11 @@ export function PlayAlongControls({ settings, update, locked }: Props) {
               <Slider id="fall-speed" aria-label="Beats shown ahead" min={LOOK_AHEAD_RANGE.min} max={LOOK_AHEAD_RANGE.max} step={0.5} value={[settings.lookAhead]} onValueChange={([v]) => update({ lookAhead: v ?? settings.lookAhead })} />
               <p className="text-xs text-muted-foreground">Fewer beats means notes fall faster and you see less of what is coming.</p>
             </div>
-            <div className="space-y-2">
+            {!wait && <div className="space-y-2">
               <div className="flex justify-between"><Label htmlFor="visual-sync">Visual sync</Label><span className="text-muted-foreground">{settings.syncMs} ms</span></div>
               <Slider id="visual-sync" aria-label="Visual sync offset in milliseconds" min={SYNC_RANGE.min} max={SYNC_RANGE.max} step={10} value={[settings.syncMs]} onValueChange={([v]) => update({ syncMs: v ?? settings.syncMs })} />
               <p className="text-xs text-muted-foreground">If the notes reach the line before or after you hear them, nudge this.</p>
-            </div>
+            </div>}
           </div>
         </details>
       )}

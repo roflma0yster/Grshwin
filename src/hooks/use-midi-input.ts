@@ -1,18 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { parseMidiMessage, type MidiNoteEvent } from "@/lib/midi";
 
-export type MidiNoteEvent = { type: "on" | "off"; midi: number };
+export type { MidiNoteEvent };
+
 export type MidiStatus = "idle" | "connecting" | "connected" | "no-device" | "denied" | "unsupported";
-
-/** Turn one raw MIDI message into a note event, or null for anything else (note-on with velocity 0 is a note-off). */
-export function parseMidiMessage(data: ArrayLike<number> | null | undefined): MidiNoteEvent | null {
-  if (!data || data.length < 3) return null;
-  const status = (data[0] ?? 0) & 0xf0;
-  const midi = data[1] ?? 0;
-  const velocity = data[2] ?? 0;
-  if (status === 0x90 && velocity > 0) return { type: "on", midi };
-  if (status === 0x80 || (status === 0x90 && velocity === 0)) return { type: "off", midi };
-  return null;
-}
 
 /**
  * Web MIDI keyboard input. Nothing is requested until `connect()` is called from a click, so the browser's

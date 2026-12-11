@@ -6,7 +6,7 @@ describe("saved settings", () => {
     for (const bad of [undefined, null, "x", 42, [], {}]) expect(parsePlayAlongSettings(bad)).toEqual(DEFAULT_PLAY_ALONG);
   });
   it("keeps valid values", () => {
-    const s = { mode: "along", yourHand: "left", countInBars: 2, lookAhead: 6, syncMs: 80, showRoll: false, ignoreOctave: true } as const;
+    const s = { mode: "along", yourHand: "left", countInBars: 2, lookAhead: 6, syncMs: 80, showRoll: false, ignoreOctave: true, liveSound: false } as const;
     expect(parsePlayAlongSettings(s)).toEqual(s);
   });
   it("clamps numbers into their ranges and rounds", () => {
@@ -31,6 +31,9 @@ describe("wait for me", () => {
   it("is a saved mode, and unknown modes still fall back to Watch", () => {
     expect(parsePlayAlongSettings({ mode: "wait" }).mode).toBe("wait");
     expect(parsePlayAlongSettings({ mode: "wait", ignoreOctave: "yes" }).ignoreOctave).toBe(false);
+    expect(DEFAULT_PLAY_ALONG.liveSound).toBe(true);
+    expect(parsePlayAlongSettings({ liveSound: "no" }).liveSound).toBe(true);
+    expect(parsePlayAlongSettings({ liveSound: false }).liveSound).toBe(false);
   });
   it("plays nothing, never counts in, and marks the chosen hand as yours", () => {
     const wait = (yourHand: "right" | "left" | "both") => ({ ...DEFAULT_PLAY_ALONG, mode: "wait" as const, yourHand, countInBars: 2 as const });

@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cable, LocateFixed, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { InstrumentSelect, useInstrumentChoice } from "@/components/InstrumentSelect";
+import { FallingNotes } from "@/components/FallingNotes";
 import { PlayAlongControls } from "@/components/PlayAlongControls";
 import { ScoreStage } from "@/components/ScoreStage";
 import { SheetMusic } from "@/components/SheetMusic";
 import { StepKeyboard, noteLabel } from "@/components/StepKeyboard";
 import { useFollowAlong } from "@/hooks/use-follow-along";
+import { useLiveSound } from "@/hooks/use-live-sound";
 import { useMidiInput, type MidiStatus } from "@/hooks/use-midi-input";
 import type { ParsedScore } from "@/hooks/use-playback";
-import { soundSequence } from "@/lib/audio";
-import { buildSteps } from "@/lib/follow-along";
+import { buildSteps, easePosition } from "@/lib/follow-along";
 import { playRole, type PlayAlongSettings } from "@/lib/play-along";
 import { followSuspended } from "@/lib/score-following";
 
@@ -31,6 +33,20 @@ const MIDI_TEXT: Record<MidiStatus, string> = {
   unsupported: "This browser has no MIDI support (try Chrome or Edge). You can still use the on-screen piano.",
 };
 
+/** The falling notes' position in beats: eases to `target` and stays there. Read every frame by FallingNotes. */
+function useEasedPosition(target: number) {
+  const state = useRef({ shown: target, target, at: 0, reduced: null as boolean | null });
+  state.current.target = target;
+  return useCallback(() => {
+    const s = state.current;
+    s.reduced ??= window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const now = performance.now();
+    s.shown = easePosition(s.shown, s.target, s.at ? (now - s.at) / 1000 : 1, s.reduced);
+    s.at = now;
+    return s.shown;
+  }, []);
+}
+
 /**
  * "Wait for me": the music does not move until you hold the notes on the page. There is no clock and no
  * audio schedule here, so it does not use the playback engine; the sheet only highlights the bar you are in.
@@ -44,12 +60,20 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
   const [followRequest, setFollowRequest] = useState(0);
   useEffect(() => { setFrom(1); setTo(Math.max(1, bars)); }, [xml, bars]);
 
-  const staffs = useMemo(() => playRole(settings, "both").yourStaffs, [settings]);
+  const role = useMemo(() => playRole(settings, "both"), [settings]);
+  const staffs = role.yourStaffs;
   const staffKey = staffs ? [...staffs].sort().join(",") : "all";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- staffKey is the stable form of the staffs Set
   const steps = useMemo(() => buildSteps(parsed, staffs, { from, to }), [parsed, staffKey, from, to]);
   const { state, step, finished, statuses, summary, press, release, restart } = useFollowAlong(steps, settings.ignoreOctave);
-  const midi = useMidiInput((event) => (event.type === "on" ? press(event.midi) : release(event.midi)));
+  const [instrumentId, setInstrumentId] = useInstrumentChoice();
+  const live = useLiveSound(instrumentId);
+  const midi = useMidiInput((event) => {
+    if (event.type === "on") { press(event.midi); if (settings.liveSound) live.noteOn(event.midi, event.velocity); }
+    else { release(event.midi); live.noteOff(event.midi); }
+  });
+  // Turning the sound off while keys are down must not leave a note ringing.
+  useEffect(() => { if (!settings.liveSound) live.allOff(); }, [settings.liveSound, live]);
 
   const [lowest, highest] = useMemo(() => {
     let lo = Infinity, hi = -Infinity;
@@ -57,10 +81,19 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
     return lo <= hi ? [lo, hi] : [48, 71];
   }, [steps]);
 
+  // Falling notes: the roll shows the bar range, and its clock is the step you are on, not a timer.
+  const rangeStart = parsed.measureStarts[from - 1] ?? 0;
+  const rangeSpan = Math.max(0, (parsed.measureStarts[to] ?? rangeStart) - rangeStart);
+  const rollBeat = finished ? Math.max(0, rangeSpan - 0.01) : step ? Math.max(0, step.beat - rangeStart) : 0;
+  const getRollPosition = useEasedPosition(rollBeat);
+  const rollSettings = useMemo(() => ({ ...settings, syncMs: 0 }), [settings]);
+
   useEffect(() => { if (finished && loop && steps.length) restart(0); }, [finished, loop, steps.length, restart]);
 
   const bar = step ? step.measure + 1 : null;
-  const pressOnScreen = (m: number) => { press(m); void soundSequence([{ midi: m, at: 0, duration: 0.35 }]).catch(() => {}); };
+  // On-screen keys always sound (they have no other sound); the switch is only for a MIDI keyboard.
+  const pressOnScreen = (m: number) => { press(m); live.noteOn(m); };
+  const releaseOnScreen = (m: number) => { release(m); live.noteOff(m); };
   const midiConnected = midi.status === "connected";
   const percent = steps.length ? Math.round((Math.min(state.index, steps.length) / steps.length) * 100) : 0;
 
@@ -73,7 +106,7 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
     <p className="text-sm text-muted-foreground">Wrong notes: <b className={state.mistakes ? "text-destructive" : undefined}>{state.mistakes}</b></p>
     {midiConnected
       ? <p className="flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-sm text-emerald-800"><span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />{midi.deviceName} connected</p>
-      : <Button variant="outline" size="sm" disabled={midi.status === "connecting"} onClick={() => { void midi.connect(); }}><Cable className="h-4 w-4" />Connect MIDI</Button>}
+      : <Button variant="outline" size="sm" disabled={midi.status === "connecting"} onClick={() => { void live.warmUp(); void midi.connect(); }}><Cable className="h-4 w-4" />Connect MIDI</Button>}
     {suspended && !finished && <Button variant="outline" size="sm" onClick={() => { setSuspended((v) => followSuspended(v, "resume")); setFollowRequest((n) => n + 1); }}><LocateFixed className="h-4 w-4" />Resume auto-scroll</Button>}
   </>;
 
@@ -87,8 +120,11 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
         <select aria-label="Last bar" className="rounded border bg-background px-1.5 py-1" value={to} onChange={(e) => setTo(Math.max(from, Number(e.target.value)))}>{Array.from({ length: bars }, (_, i) => i + 1).filter((b) => b >= from).map((b) => <option key={b} value={b}>{b}</option>)}</select>
       </div>
       <div className="flex items-center gap-2"><Switch id="wait-loop" checked={loop} onCheckedChange={setLoop} /><Label htmlFor="wait-loop">Loop these bars</Label></div>
+      <div className="flex items-center gap-2"><Switch id="wait-live-sound" checked={settings.liveSound} onCheckedChange={(v) => update({ liveSound: v })} /><Label htmlFor="wait-live-sound">Hear my MIDI keyboard</Label></div>
+      <InstrumentSelect value={instrumentId} onChange={setInstrumentId} playingInstrument={null} />
       <div className="flex items-center gap-2"><Switch id="wait-octave" checked={settings.ignoreOctave} onCheckedChange={(v) => update({ ignoreOctave: v })} /><Label htmlFor="wait-octave">Any octave is fine</Label></div>
     </div>
+    {midiConnected && settings.liveSound && <p className="text-xs text-muted-foreground">Notes you play on {midi.deviceName} sound through this page. If your keyboard has its own speakers, turn “Hear my MIDI keyboard” off to avoid hearing it twice.</p>}
     {!midiConnected && <p className="text-xs text-muted-foreground">{MIDI_TEXT[midi.status]}</p>}
   </>;
 
@@ -110,8 +146,13 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
           <p role="status" className="text-sm"><span className="text-muted-foreground">Play </span><b>{step.midis.map(noteLabel).join(" + ")}</b>
             <span className="text-muted-foreground"> — the music waits for you{step.midis.length > 1 ? `. Held ${[...statuses.values()].filter((s) => s === "held").length} of ${step.midis.length}` : ""}</span></p>
         )}
-      <div className="min-h-0 flex-1"><StepKeyboard lowest={lowest} highest={highest} statuses={statuses} onPress={pressOnScreen} onRelease={release} /></div>
-      <p className="text-xs text-muted-foreground">Needed keys show a dot, correct keys turn green, and a wrong key shows a cross. The music will not move until only the right notes are down.</p>
+      {settings.showRoll && steps.length > 0 && (
+        <div className="min-h-0 flex-[3]">
+          <FallingNotes parsed={parsed} loop from={from} to={to} tempo={80} playing={!finished} getPosition={getRollPosition} settings={rollSettings} role={role} bar={bar} />
+        </div>
+      )}
+      <div className={settings.showRoll && steps.length > 0 ? "h-24 shrink-0" : "min-h-0 flex-1"}><StepKeyboard lowest={lowest} highest={highest} statuses={statuses} onPress={pressOnScreen} onRelease={releaseOnScreen} /></div>
+      <p className="text-xs text-muted-foreground">Needed keys show a dot, correct keys turn green, and a wrong key shows a cross. The music will not move until only the right notes are down. Turn “Falling notes” off in Options for a bigger piano.</p>
     </div>
   );
 

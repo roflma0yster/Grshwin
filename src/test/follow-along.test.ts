@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSteps, followReducer, initialFollowState, isFinished, keyStatuses, matchStep, stepIndexForBar, summarize, type FollowAction, type FollowContext, type FollowState } from "@/lib/follow-along";
+import { buildSteps, easePosition, followReducer, initialFollowState, isFinished, keyStatuses, matchStep, stepIndexForBar, summarize, type FollowAction, type FollowContext, type FollowState } from "@/lib/follow-along";
 import type { PlayNote } from "@/lib/music";
 
 // notes picked by integer beat, never by comparing float times
@@ -114,5 +114,23 @@ describe("followReducer", () => {
   it("does nothing once the piece is finished", () => {
     const done = run([{ type: "restart", index: steps.length }]);
     expect(run([on(60)], done).index).toBe(steps.length);
+  });
+});
+
+describe("easePosition", () => {
+  it("glides toward a later step without overshooting, and arrives", () => {
+    let shown = 0;
+    for (let i = 0; i < 6; i++) { const next = easePosition(shown, 2, 1 / 60); expect(next > shown).toBe(true); expect(next <= 2).toBe(true); shown = next; }
+    expect(shown < 2).toBe(true);
+    for (let i = 0; i < 120; i++) shown = easePosition(shown, 2, 1 / 60);
+    expect(shown).toBe(2);
+  });
+  it("snaps when going back (Restart), on a long jump, and for reduced motion", () => {
+    expect(easePosition(9, 0, 1 / 60)).toBe(0);
+    expect(easePosition(0, 40, 1 / 60)).toBe(40);
+    expect(easePosition(0, 2, 1 / 60, true)).toBe(2);
+  });
+  it("stays put when already there", () => {
+    expect(easePosition(3, 3, 1 / 60)).toBe(3);
   });
 });

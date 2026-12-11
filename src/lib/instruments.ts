@@ -6,8 +6,26 @@ type ToneModule = typeof import("tone");
 /** The few methods playback needs, so voices with extra nodes (filters) can clean up after themselves. */
 export type Voice = {
   triggerAttackRelease: (note: string, duration: number, time: number) => void;
+  /** Start a note and hold it until `triggerRelease` (live playing from a keyboard). Velocity is 0 to 1. */
+  triggerAttack: (note: string, velocity?: number) => void;
+  triggerRelease: (note: string) => void;
   dispose: () => void;
 };
+
+type PolyLike = {
+  triggerAttackRelease: (note: string, duration: number, time: number) => unknown;
+  triggerAttack: (note: string, time?: number, velocity?: number) => unknown;
+  triggerRelease: (note: string) => unknown;
+  dispose: () => unknown;
+};
+
+/** Wraps a polyphonic synth as a Voice; `extra` frees any other nodes the voice built (filters). */
+const voiceOf = (synth: PolyLike, extra: () => void = () => {}): Voice => ({
+  triggerAttackRelease: (n, d, t) => { synth.triggerAttackRelease(n, d, t); },
+  triggerAttack: (n, velocity) => { synth.triggerAttack(n, undefined, velocity); },
+  triggerRelease: (n) => { synth.triggerRelease(n); },
+  dispose: () => { synth.dispose(); extra(); },
+});
 
 export type Instrument = { id: string; label: string; create: (Tone: ToneModule) => Voice };
 
@@ -21,7 +39,7 @@ export const INSTRUMENTS = [
     create: (Tone) => {
       const synth = new Tone.PolySynth(Tone.Synth, { oscillator: { type: "triangle" }, envelope: { attack: 0.005, decay: 0.3, sustain: 0.3, release: 0.8 } }).toDestination();
       synth.volume.value = -8;
-      return { triggerAttackRelease: (n, d, t) => synth.triggerAttackRelease(n, d, t), dispose: () => synth.dispose() };
+      return voiceOf(synth);
     },
   },
   {
@@ -33,7 +51,7 @@ export const INSTRUMENTS = [
         modulation: { type: "sine" }, modulationEnvelope: { attack: 0.01, decay: 0.4, sustain: 0.1, release: 0.5 },
       }).toDestination();
       synth.volume.value = -12;
-      return { triggerAttackRelease: (n, d, t) => synth.triggerAttackRelease(n, d, t), dispose: () => synth.dispose() };
+      return voiceOf(synth);
     },
   },
   {
@@ -45,7 +63,7 @@ export const INSTRUMENTS = [
         modulation: { type: "square" }, modulationEnvelope: { attack: 0.02, decay: 0.1, sustain: 1, release: 0.25 },
       }).toDestination();
       synth.volume.value = -16; // sustains at full level, so it needs more headroom
-      return { triggerAttackRelease: (n, d, t) => synth.triggerAttackRelease(n, d, t), dispose: () => synth.dispose() };
+      return voiceOf(synth);
     },
   },
   {
@@ -57,7 +75,7 @@ export const INSTRUMENTS = [
         modulation: { type: "square" }, modulationEnvelope: { attack: 0.002, decay: 0.2, sustain: 0, release: 0.2 },
       }).toDestination();
       synth.volume.value = -14;
-      return { triggerAttackRelease: (n, d, t) => synth.triggerAttackRelease(n, d, t), dispose: () => synth.dispose() };
+      return voiceOf(synth);
     },
   },
   {
@@ -69,7 +87,7 @@ export const INSTRUMENTS = [
         envelope: { attack: 0.25, decay: 0.2, sustain: 0.8, release: 1.2 },
       }).connect(filter);
       synth.volume.value = -18;
-      return { triggerAttackRelease: (n, d, t) => synth.triggerAttackRelease(n, d, t), dispose: () => { synth.dispose(); filter.dispose(); } };
+      return voiceOf(synth, () => filter.dispose());
     },
   },
   {
@@ -81,7 +99,7 @@ export const INSTRUMENTS = [
         envelope: { attack: 0.001, decay: 0.25, sustain: 0.05, release: 0.3 },
       }).connect(filter);
       synth.volume.value = -16;
-      return { triggerAttackRelease: (n, d, t) => synth.triggerAttackRelease(n, d, t), dispose: () => { synth.dispose(); filter.dispose(); } };
+      return voiceOf(synth, () => filter.dispose());
     },
   },
 ] as const satisfies readonly Instrument[];
