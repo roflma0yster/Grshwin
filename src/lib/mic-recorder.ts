@@ -20,20 +20,23 @@ const WORKLET = `class PcmRecorder extends AudioWorkletProcessor {
 }
 registerProcessor("pcm-recorder", PcmRecorder);`;
 
-export async function startMicRecording(onLevel?: (level: number) => void): Promise<MicRecording> {
+/** Asks for the microphone with the speech filters off (they distort piano notes), mapping failures to MicError. */
+export async function openMicStream(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === "undefined") {
     throw new MicError("unsupported", "This browser cannot record from a microphone. Use the Classic method instead.");
   }
-  let stream: MediaStream;
   try {
-    // These filters are made for speech and distort piano notes.
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
   } catch (e) {
     const name = e instanceof DOMException ? e.name : "";
     if (name === "NotAllowedError" || name === "SecurityError") throw new MicError("denied", "Microphone access was blocked. Allow it in your browser's site settings and try again.");
     if (name === "NotFoundError" || name === "DevicesNotFoundError") throw new MicError("no-device", "No microphone was found. Connect one and try again.");
     throw new MicError("failed", "The microphone could not be started. Please try again.");
   }
+}
+
+export async function startMicRecording(onLevel?: (level: number) => void): Promise<MicRecording> {
+  const stream = await openMicStream();
   const ctx = new AudioContext();
   const chunks: Float32Array[] = [];
   let done = false;

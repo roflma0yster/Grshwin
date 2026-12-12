@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { modeForView, viewOfMode, settingsFromStorage, settingsToStore, DEFAULT_PLAY_ALONG, LOOK_AHEAD_RANGE, SYNC_RANGE, countInBeats, countInNumber, parsePlayAlongSettings, playRole, syncBeats, typicalBarBeats } from "@/lib/play-along";
 
+describe("input setting", () => {
+  it("defaults to MIDI and falls back from anything unknown", () => {
+    expect(DEFAULT_PLAY_ALONG.input).toBe("midi");
+    expect(parsePlayAlongSettings({ input: "mic" }).input).toBe("mic");
+    expect(parsePlayAlongSettings({ input: "usb" }).input).toBe("midi");
+    expect(parsePlayAlongSettings(null).input).toBe("midi");
+  });
+});
+
 describe("saved settings", () => {
   it("uses the defaults for missing, wrong or corrupt values", () => {
     for (const bad of [undefined, null, "x", 42, [], {}]) expect(parsePlayAlongSettings(bad)).toEqual(DEFAULT_PLAY_ALONG);
   });
   it("keeps valid values", () => {
-    const s = { mode: "along", yourHand: "left", countInBars: 2, lookAhead: 6, syncMs: 80, showRoll: false, ignoreOctave: true, liveSound: false } as const;
+    const s = { mode: "along", yourHand: "left", countInBars: 2, lookAhead: 6, syncMs: 80, showRoll: false, ignoreOctave: true, liveSound: false, input: "mic" } as const;
     expect(parsePlayAlongSettings(s)).toEqual(s);
   });
   it("clamps numbers into their ranges and rounds", () => {

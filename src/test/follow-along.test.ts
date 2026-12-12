@@ -134,3 +134,29 @@ describe("easePosition", () => {
     expect(easePosition(3, 3, 1 / 60)).toBe(3);
   });
 });
+
+describe("microphone actions", () => {
+  const steps = buildSteps({ measureStarts: [0, 4], notes: [n("C4", 0), n("D4", 1), n("E4", 4)] }, null);
+  const ctx: FollowContext = { steps, ...exact };
+  it("advances on heard without counting a mistake", () => {
+    const s = followReducer(initialFollowState(), { type: "heard", index: 0 }, ctx);
+    expect(s.index).toBe(1);
+    expect(s.mistakes).toBe(0);
+    expect(s.cleanSteps).toBe(1);
+  });
+  it("ignores a heard for a step the position has already left", () => {
+    const s = followReducer(initialFollowState(1), { type: "heard", index: 0 }, ctx);
+    expect(s.index).toBe(1);
+  });
+  it("skips and goes back within bounds", () => {
+    let s = followReducer(initialFollowState(), { type: "back" }, ctx);
+    expect(s.index).toBe(0);
+    s = followReducer(s, { type: "skip" }, ctx);
+    expect(s.index).toBe(1);
+    expect(s.cleanSteps).toBe(0);
+    s = followReducer(initialFollowState(steps.length), { type: "skip" }, ctx);
+    expect(s.index).toBe(steps.length);
+    s = followReducer(s, { type: "back" }, ctx);
+    expect(s.index).toBe(steps.length - 1);
+  });
+});
