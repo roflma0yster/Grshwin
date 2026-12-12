@@ -113,12 +113,11 @@ function NewSession({ pieces, defaultPieceId }: { pieces: { id: string; title: s
         <Select value={value} onValueChange={setChosen}>
           <SelectTrigger className="sm:flex-1" aria-label="Piece to practise"><SelectValue placeholder="Choose a piece…" /></SelectTrigger>
           <SelectContent>
-            {mine.length > 0 && (
-              <SelectGroup>
-                <SelectLabel>Your scores</SelectLabel>
-                {mine.map((p) => <SelectItem key={p.id} value={`mine:${p.id}`}>{p.title}{p.composer ? ` — ${p.composer}` : ""}</SelectItem>)}
-              </SelectGroup>
-            )}
+            <SelectGroup>
+              <SelectLabel>Your scores</SelectLabel>
+              {mine.length === 0 && <SelectItem value="none" disabled>No uploaded scores yet</SelectItem>}
+              {mine.map((p) => <SelectItem key={p.id} value={`mine:${p.id}`}>{p.title}{p.composer ? ` — ${p.composer}` : ""}</SelectItem>)}
+            </SelectGroup>
             <SelectGroup>
               <SelectLabel>Library</SelectLabel>
               {pieces.map((p) => <SelectItem key={p.id} value={`catalog:${p.id}`}>{p.title} — {p.composer}</SelectItem>)}
