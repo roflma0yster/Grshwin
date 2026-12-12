@@ -109,6 +109,12 @@ export function SheetMusic({ xml, zoom = 1.1, activeBar = null, follow = false, 
           const systemHeight = osmd.Drawer.calculatePixelDistance(first.bottom - first.top);
           const next = fitZoom(zoom, systemHeight / osmd.zoom * zoom, pane.clientHeight);
           if (zoomChanged(osmd.zoom, next)) { osmd.zoom = next; osmd.render(); }
+          // The score must also fit the pane's width: if anything is still wider (a long bar, a scrollbar that
+          // appeared after layout), shrink a little and lay it out again rather than make the player scroll sideways.
+          for (let tries = 0; tries < 6 && pane.scrollWidth > pane.clientWidth + 1 && osmd.zoom > 0.5; tries++) {
+            osmd.zoom = Math.max(0.5, Math.round(osmd.zoom * 0.94 * 100) / 100);
+            osmd.render();
+          }
         }
         fitAndRender(); updateHighlight();
 
@@ -152,7 +158,7 @@ export function SheetMusic({ xml, zoom = 1.1, activeBar = null, follow = false, 
     };
   }, [activeBar]);
 
-  return <div ref={scroller} role="region" aria-label="Sheet music" tabIndex={0} className="h-full overflow-auto rounded-xl border bg-paper p-2 text-paper-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+  return <div ref={scroller} role="region" aria-label="Sheet music" tabIndex={0} className="h-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] rounded-xl border bg-paper p-2 text-paper-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : <div ref={ref} />}
   </div>;
 }

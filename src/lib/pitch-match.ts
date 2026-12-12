@@ -12,7 +12,7 @@
 export const TUNING_CENTS = 35; // how far a note may be out of tune and still count
 export const PRESENT_RATIO = 8; // fundamental peak must be this many times the local median level
 export const NEIGHBOUR_RATIO = 1.3; // ...and this many times stronger than an unexpected neighbouring semitone
-export const ALIAS_RATIO = 1.5; // a note an octave (or a twelfth) below this strong is probably its source, not an echo
+export const ALIAS_RATIO = 1; // a note an octave (or a twelfth) below this strong is probably its source, not an echo
 export const RELATIVE_MIN = 0.03; // ...and at least this fraction of the strongest peak in the frame (about -30 dB)
 export const RISE_RATIO = 1.8; // a new attack lifts a note's energy at least this much above its recent minimum
 export const RISE_LOOKBACK = 6; // frames (about 180 ms)
@@ -102,7 +102,7 @@ export function spectrumOf(frame: ArrayLike<number>): Float32Array {
 
 const median = (values: Float32Array) => { const copy = Float32Array.from(values).sort(); return copy[copy.length >> 1] ?? 0; };
 
-type Measure = { peak: number; ratio: number };
+type Measure = { peak: number; ratio: number; /** How far the strongest peak within a semitone either side is from the note, in cents (Infinity if none). */ off: number };
 class Frame {
   readonly cache = new Map<string, unknown>();
   readonly maxPeak: number;
@@ -123,7 +123,7 @@ function measure(frame: Frame, midi: number, sampleRate: number): Measure {
   const cached = frame.cache.get(key) as Measure | undefined;
   if (cached) return cached;
   const spec = frame.spectrum, binHz = sampleRate / (spec.length * 2), f = midiToHz(midi);
-  let result: Measure = { peak: 0, ratio: 0 };
+  let result: Measure = { peak: 0, ratio: 0, off: Infinity };
   if (f >= 30 && f * 1.6 < sampleRate * 0.45) {
     const cents = 2 ** (TUNING_CENTS / 1200);
     const lo = Math.max(1, Math.floor(f / cents / binHz));
@@ -131,7 +131,20 @@ function measure(frame: Frame, midi: number, sampleRate: number): Measure {
     let peak = 0;
     for (let k = lo; k <= hi; k++) if (spec[k]! > peak) peak = spec[k]!;
     const region = spec.subarray(Math.max(1, Math.floor(f / 1.6 / binHz)), Math.min(spec.length, Math.ceil((f * 1.6) / binHz) + 1));
-    result = { peak, ratio: peak / (median(region) + 1e-9) };
+    // Locate the strongest peak within a semitone either side and interpolate between bins, so a note a semitone
+    // away is rejected even where neighbouring semitones are narrower than a bin.
+    const semi = 2 ** (1 / 12);
+    const a = Math.max(2, Math.floor(f / semi / binHz)), b = Math.min(spec.length - 3, Math.ceil((f * semi) / binHz));
+    let best = a;
+    for (let k = a; k <= b; k++) if (spec[k]! > spec[best]!) best = k;
+    let off = Infinity;
+    if (spec[best]! > 0) {
+      const l = Math.log(spec[best - 1]! + 1e-12), c = Math.log(spec[best]! + 1e-12), r = Math.log(spec[best + 1]! + 1e-12);
+      const denom = l - 2 * c + r;
+      const delta = denom < 0 ? (0.5 * (l - r)) / denom : 0;
+      off = Math.abs(1200 * Math.log2(((best + delta) * binHz) / f));
+    }
+    result = { peak, ratio: peak / (median(region) + 1e-9), off };
   }
   frame.cache.set(key, result);
   return result;
@@ -146,18 +159,20 @@ type Observation = { present: boolean; energy: number };
 function passes(frame: Frame, midi: number, ctx: Context, aliasGuard: boolean): { ok: boolean; peak: number } {
   const own = measure(frame, midi, ctx.sampleRate);
   if (frame.rms < ctx.gate || own.ratio < PRESENT_RATIO || own.peak < RELATIVE_MIN * frame.maxPeak) return { ok: false, peak: own.peak };
+  if (!ctx.expectedHas(midi - 1) && !ctx.expectedHas(midi + 1) && own.off > TUNING_CENTS) return { ok: false, peak: own.peak };
   // Where a semitone is narrower than about 2.5 bins the neighbours leak into each other, so the check is skipped.
   const resolvable = midiToHz(midi) * 0.0595 >= 2.5 * (ctx.sampleRate / (frame.spectrum.length * 2));
   for (const n of resolvable ? [midi - 1, midi + 1] : []) {
     if (ctx.expectedHas(n)) continue; // a cluster of neighbouring notes is allowed
     if (own.peak < NEIGHBOUR_RATIO * measure(frame, n, ctx.sampleRate).peak) return { ok: false, peak: own.peak };
   }
-  if (aliasGuard) {
-    for (const d of [12, 19]) {
-      const below = midi - d;
-      if (below < NOTE_LOW || ctx.expectedHas(below)) continue;
-      if (measure(frame, below, ctx.sampleRate).peak > ALIAS_RATIO * own.peak) return { ok: false, peak: own.peak };
-    }
+  // The note must be the lowest of its own harmonic family: a loud note a fifth (3rd harmonic), a major third two
+  // octaves (5th) or a minor seventh two octaves (7th) below would otherwise be taken for it. The octaves below
+  // are only checked when the octave matters, since with "any octave" they are the same note.
+  for (const d of aliasGuard ? [12, 19, 24, 28, 34] : [19, 28, 34]) {
+    const below = midi - d;
+    if (below < NOTE_LOW || ctx.expectedHas(below)) continue;
+    if (measure(frame, below, ctx.sampleRate).peak > ALIAS_RATIO * own.peak) return { ok: false, peak: own.peak };
   }
   return { ok: true, peak: own.peak };
 }

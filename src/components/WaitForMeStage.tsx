@@ -145,7 +145,7 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
       <span className="text-muted-foreground">Input</span>
       {(["midi", "mic"] as const).map((kind) => (
         <Button key={kind} size="sm" variant={settings.input === kind ? "default" : "outline"} aria-pressed={settings.input === kind}
-          onClick={() => { if (kind === settings.input) return; if (kind === "midi") mic.stop(); update(kind === "mic" ? { input: kind, ignoreOctave: true } : { input: kind }); }}>
+          onClick={() => { if (kind === settings.input) return; if (kind === "midi") mic.stop(); update(kind === "mic" ? { input: kind, ignoreOctave: true } : { input: kind }); if (kind === "mic") void mic.start(); }}>
           {kind === "midi" ? "MIDI keyboard" : "Microphone"}
         </Button>
       ))}
@@ -186,7 +186,7 @@ export function WaitForMeStage({ xml, parsed, settings, update }: Props) {
           </div>
         ) : step && (
           <p role="status" className="text-sm"><span className="text-muted-foreground">Play </span><b>{step.midis.map(noteLabel).join(" + ")}</b>
-            <span className="text-muted-foreground"> — {micMode && !mic.active ? "press Start listening, then play" : "the music waits for you"}{step.midis.length > 1 ? `. Held ${[...shownStatuses.values()].filter((s) => s === "held").length} of ${step.midis.length}` : ""}</span></p>
+            <span className="text-muted-foreground"> — {micMode && !mic.active ? (mic.status === "starting" ? "allow microphone access in your browser" : "press Start listening, then play") : "the music waits for you"}{step.midis.length > 1 ? `. Held ${[...shownStatuses.values()].filter((s) => s === "held").length} of ${step.midis.length}` : ""}</span></p>
         )}
       {/* One keyboard only: the roll's own when the falling notes are on, otherwise the button piano. */}
       <div className="min-h-0 flex-1">
