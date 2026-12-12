@@ -1,9 +1,11 @@
 import { pageHead } from "@/lib/head";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Flame, Clock, Library, BookOpen, Ear, Gauge, TrendingUp } from "lucide-react";
+import { Flame, Clock, Library, BookOpen, Ear, Gauge, TrendingUp, Play } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { computeStreak, latestPlanQuery, piecesQuery, profileQuery, sessionsQuery, todayIndex } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -50,6 +52,8 @@ function Dashboard() {
         )}
       </section>
 
+      <NewSession pieces={pieces} defaultPieceId={piece?.id} />
+
       <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
         {([
           ["/library", "Library", Library],
@@ -77,5 +81,29 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Flame; label: string;
         <div className="text-sm text-muted-foreground">{label}</div>
       </div>
     </div>
+  );
+}
+
+function NewSession({ pieces, defaultPieceId }: { pieces: { id: string; title: string; composer: string }[]; defaultPieceId?: string }) {
+  const navigate = useNavigate();
+  const [chosen, setChosen] = useState<string>();
+  const pieceId = chosen ?? defaultPieceId;
+
+  return (
+    <section className="mt-8 rounded-2xl border bg-card p-6 shadow-soft">
+      <h2 className="font-display text-2xl">Start a new session</h2>
+      <p className="mt-2 text-sm text-muted-foreground">Pick any piece from the library and jump straight into practice.</p>
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <Select value={pieceId ?? ""} onValueChange={setChosen}>
+          <SelectTrigger className="sm:flex-1" aria-label="Piece to practise"><SelectValue placeholder="Choose a piece…" /></SelectTrigger>
+          <SelectContent>
+            {pieces.map((p) => <SelectItem key={p.id} value={p.id}>{p.title} — {p.composer}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Button disabled={!pieceId} onClick={() => pieceId && navigate({ to: "/piece/$id", params: { id: pieceId } })}>
+          <Play className="h-4 w-4" />Start session
+        </Button>
+      </div>
+    </section>
   );
 }
