@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { CHORDS, INTERVALS, RHYTHMS, performanceAccuracy } from "@/lib/learning";
 import { soundSequence } from "@/lib/audio";
+import { PROGRESSIONS, chordNames, progressionNotes } from "@/lib/progressions";
 import { pageHead } from "@/lib/head";
 
 export const Route = createFileRoute("/_authenticated/ear-training")({
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/ear-training")({
   component: EarTraining,
 });
 
-type Mode = "Intervals" | "Chords" | "Rhythm";
+type Mode = "Intervals" | "Chords" | "Progressions" | "Rhythm";
 function EarTraining() {
   const qc = useQueryClient();
   const [mode, setMode] = useState<Mode>("Intervals");
@@ -30,19 +31,20 @@ function EarTraining() {
     const { data, error } = await supabase.from("ear_training_progress").select("*");
     if (error) throw error; return data;
   } });
-  const options = mode === "Intervals" ? INTERVALS : mode === "Chords" ? CHORDS : RHYTHMS;
+  const options = mode === "Intervals" ? INTERVALS : mode === "Chords" ? CHORDS : mode === "Progressions" ? PROGRESSIONS : RHYTHMS;
   const rows = history.filter((h) => h.exercise === mode);
   const attempts = rows.reduce((sum, h) => sum + h.attempts, 0);
   const correct = rows.reduce((sum, h) => sum + h.correct, 0);
   async function listen(fresh = false) {
     const index = fresh || target === null ? Math.floor(Math.random() * options.length) : target;
-    const base = fresh || target === null ? 57 + Math.floor(Math.random() * 8) : root;
+    const base = fresh || target === null ? (mode === "Progressions" ? 48 + Math.floor(Math.random() * 8) : 57 + Math.floor(Math.random() * 8)) : root;
     if (fresh || target === null) { attemptId.current = crypto.randomUUID(); setTarget(index); setRoot(base); setAnswer(null); setSaveFailed(false); }
     setPlaying(true);
     try {
-      const interval = INTERVALS[index]; const chord = CHORDS[index]; const rhythm = RHYTHMS[index];
+      const interval = INTERVALS[index]; const chord = CHORDS[index]; const rhythm = RHYTHMS[index]; const progression = PROGRESSIONS[index];
       if (mode === "Intervals" && interval) await soundSequence([{ midi: base, at: 0 }, { midi: base + interval.semitones, at: 0.6 }]);
       if (mode === "Chords" && chord) await soundSequence(chord.offsets.map((n) => ({ midi: base + n, at: 0, duration: 1 })));
+      if (mode === "Progressions" && progression) await soundSequence(progressionNotes(progression, base));
       if (mode === "Rhythm" && rhythm) await soundSequence(rhythm.beats.map((b) => ({ midi: 76, at: b * 0.6, duration: 0.08 })));
     } catch { toast.error("Audio could not start. Press Listen to try again."); }
     finally { setPlaying(false); }
@@ -65,13 +67,13 @@ function EarTraining() {
   }
   return <>
     <PageHeader title="Ear training" subtitle="Listen closely. Trust your ear." />
-    <div className="mb-8 flex flex-wrap gap-2">{(["Intervals", "Chords", "Rhythm"] as Mode[]).map((m) => <Button key={m} variant={mode === m ? "secondary" : "ghost"} disabled={playing || saving || saveFailed} onClick={() => { setMode(m); setTarget(null); setAnswer(null); }}>{m}</Button>)}</div>
+    <div className="mb-8 flex flex-wrap gap-2">{(["Intervals", "Chords", "Progressions", "Rhythm"] as Mode[]).map((m) => <Button key={m} variant={mode === m ? "secondary" : "ghost"} disabled={playing || saving || saveFailed} onClick={() => { setMode(m); setTarget(null); setAnswer(null); }}>{m}</Button>)}</div>
     <div className="flex items-center gap-3 border-b pb-6"><Ear className="h-6 w-6 text-primary" /><p className="text-sm text-muted-foreground">{isLoading ? "Loading results…" : error ? "Saved results unavailable" : attempts ? `${correct} correct / ${attempts} attempts · ${performanceAccuracy(correct, attempts)}%` : "No attempts yet"}</p>{error && <Button variant="ghost" onClick={() => refetch()}><RotateCcw className="h-4 w-4" />Retry</Button>}</div>
     <section className="mx-auto max-w-xl py-10 text-center">
-      <h2 className="font-display text-3xl">{mode === "Intervals" ? "What interval do you hear?" : mode === "Chords" ? "What chord do you hear?" : "Which rhythm do you hear?"}</h2>
+      <h2 className="font-display text-3xl">{mode === "Intervals" ? "What interval do you hear?" : mode === "Chords" ? "What chord do you hear?" : mode === "Progressions" ? "What chord progression do you hear?" : "Which rhythm do you hear?"}</h2>
       <Button size="lg" className="my-8" onClick={() => listen()} disabled={playing || saving}>{target === null ? <Play className="h-5 w-5" /> : <RotateCcw className="h-5 w-5" />}{playing ? "Playing…" : target === null ? "Listen" : "Listen again"}</Button>
       <div className="grid gap-3 sm:grid-cols-2">{options.map((o, i) => <Button key={o.label} variant={answer === i ? "secondary" : "outline"} className="h-12 text-base" onClick={() => choose(i)} disabled={target === null || playing || answer !== null}>{o.label}</Button>)}</div>
-      {answer !== null && <div className="mt-6"><p role="status" className="font-semibold">{answer === target ? "Correct — well heard!" : `The answer was ${options[target ?? 0]?.label}.`}</p>{saveFailed && <div className="mt-3"><p role="alert" className="text-sm text-destructive">This result has not been saved.</p><Button variant="outline" className="mt-2" disabled={saving} onClick={() => saveAnswer(answer)}><RotateCcw className="h-4 w-4" />Retry saving</Button></div>}<Button variant="ghost" className="mt-4" disabled={playing || saving || saveFailed} onClick={() => listen(true)}>Next exercise<ArrowRight className="h-4 w-4" /></Button></div>}
+      {answer !== null && <div className="mt-6"><p role="status" className="font-semibold">{answer === target ? "Correct — well heard!" : `The answer was ${options[target ?? 0]?.label}.`}</p>{mode === "Progressions" && target !== null && PROGRESSIONS[target] && <p className="mt-1 text-sm text-muted-foreground">In this key: {chordNames(PROGRESSIONS[target], root).join(" – ")}</p>}{saveFailed && <div className="mt-3"><p role="alert" className="text-sm text-destructive">This result has not been saved.</p><Button variant="outline" className="mt-2" disabled={saving} onClick={() => saveAnswer(answer)}><RotateCcw className="h-4 w-4" />Retry saving</Button></div>}<Button variant="ghost" className="mt-4" disabled={playing || saving || saveFailed} onClick={() => listen(true)}>Next exercise<ArrowRight className="h-4 w-4" /></Button></div>}
     </section>
   </>;
 }
