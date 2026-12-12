@@ -132,4 +132,18 @@ describe("PitchFollower", () => {
     const f = follower();
     expect(f.evaluate([60], false).status).toBe("silent");
   });
+  it("rejects every wrong note, including ones whose harmonics land on the expected note", () => {
+    // Played notes carry harmonics: F's third harmonic is C, A's third is E, and so on.
+    const sig = (midi: number) => render([{ midi, start: 2 }], 3.4);
+    for (const expected of [60, 72]) {
+      const exact: number[] = [], anyOctave: number[] = [];
+      for (let m = expected - 12; m <= expected + 12; m++) {
+        if (m === expected) continue;
+        if (firstHeard(sig(m), [expected], false) !== null) exact.push(m - expected);
+        if (firstHeard(sig(m), [expected], true) !== null) anyOctave.push(m - expected);
+      }
+      expect(exact).toEqual([]);
+      expect(anyOctave).toEqual([-12, 12]); // only the same note in another octave
+    }
+  });
 });
