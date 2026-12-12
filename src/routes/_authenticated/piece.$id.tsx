@@ -11,6 +11,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { demoMusicXml, parseNotes } from "@/lib/music";
+import { scoreUrlFor } from "@/lib/bundled-scores";
 import { followSuspended } from "@/lib/score-following";
 import { usePlayback } from "@/hooks/use-playback";
 import { usePlayAlongSettings } from "@/hooks/use-play-along";
@@ -44,12 +45,13 @@ function PiecePlayer() {
     },
   });
   const { data: xml } = useQuery({
-    queryKey: ["piece-xml", id, piece?.musicxml_url],
+    queryKey: ["piece-xml", id, piece ? scoreUrlFor(piece) : null],
     enabled: !!piece,
     queryFn: async () => {
       if (!piece) throw new Error("The piece is unavailable.");
-      if (!piece.musicxml_url) return demoMusicXml(piece.title);
-      const response = await fetch(piece.musicxml_url);
+      const url = scoreUrlFor(piece);
+      if (!url) return demoMusicXml(piece.title);
+      const response = await fetch(url);
       if (!response.ok) throw new Error("The score could not be loaded.");
       return response.text();
     },
@@ -108,7 +110,7 @@ function PiecePlayer() {
       <Link to="/library" search={{ like: id }} className="ml-4 text-sm text-muted-foreground hover:text-foreground">More like this</Link>
       <h1 className="mt-2 font-display text-3xl md:text-4xl">{piece.title}</h1>
       <p className="text-muted-foreground">{piece.composer} · {piece.key_signature} · {piece.difficulty}</p>
-      {!piece.musicxml_url && (
+      {!scoreUrlFor(piece) && (
         <p className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm text-accent-foreground">
           Full score to be uploaded — showing a short demo excerpt so you can try the player.
         </p>

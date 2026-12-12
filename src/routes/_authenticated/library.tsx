@@ -13,6 +13,7 @@ import { UploadScoreForm } from "@/components/UploadScoreForm";
 import { YourScores } from "@/components/YourScores";
 import { useLibrarySections } from "@/hooks/use-library-sections";
 import { piecesQuery } from "@/lib/data";
+import { scoreUrlFor } from "@/lib/bundled-scores";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/library")({
@@ -79,7 +80,7 @@ function LibraryPage() {
               </div>
               <div className="mt-3 flex justify-between text-xs text-muted-foreground">
                 <span>{p.license}</span>
-                <span>MusicXML: {p.musicxml_status}</span>
+                <span>MusicXML: {scoreUrlFor(p) ? "loaded" : p.musicxml_status}</span>
               </div>
               {p.source_url && <p className="mt-1 truncate text-xs text-muted-foreground">Source: {new URL(p.source_url).hostname}</p>}
             </div>
