@@ -87,7 +87,7 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Flame; label: string;
 
 function NewSession({ pieces, defaultPieceId }: { pieces: { id: string; title: string; composer: string }[]; defaultPieceId?: string }) {
   const navigate = useNavigate();
-  const { data: mine = [] } = useQuery({
+  const { data: mine = [], isLoading: mineLoading, isError: mineError } = useQuery({
     queryKey: ["user-pieces"],
     queryFn: async () => {
       const { data, error } = await supabase.from("user_pieces").select("id,title,composer,created_at,file_path").order("created_at", { ascending: false });
@@ -115,7 +115,7 @@ function NewSession({ pieces, defaultPieceId }: { pieces: { id: string; title: s
           <SelectContent>
             <SelectGroup>
               <SelectLabel>Your scores</SelectLabel>
-              {mine.length === 0 && <SelectItem value="none" disabled>No uploaded scores yet</SelectItem>}
+              {mine.length === 0 && <SelectItem value="none" disabled>{mineLoading ? "Loading your scores…" : mineError ? "Couldn't load your scores" : "No uploaded scores yet"}</SelectItem>}
               {mine.map((p) => <SelectItem key={p.id} value={`mine:${p.id}`}>{p.title}{p.composer ? ` — ${p.composer}` : ""}</SelectItem>)}
             </SelectGroup>
             <SelectGroup>
